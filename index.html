@@ -1431,7 +1431,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.94</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.95</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -4207,7 +4207,7 @@
         const evLoss = (ctx, raw, text, badKey = null) => {
             const loss = floorEnergy(applyEnergyDrainFactor(raw));
             ctx.loseEnergy('イベント', loss, lossNote(`${text}（気力-${loss}）`));
-            if (badKey) ctx.setBadEvent(badKey, loss);
+            if (badKey) ctx.setBadEvent(badKey, loss, text);
             return loss;
         };
         const evGain = (ctx, amount, text) => {
@@ -5893,6 +5893,7 @@
         // マイナスになった分から退職確率（0〜1）
         // ===== 退職理由（ゲームオーバー画面の文章） =====
         // タイトル：退職した月の状態（腐りかけ＞絶不調＞スランプ＞覚醒＞絶好調）があればその状態、なければ気力が減った理由
+        //   ただし、大きな出来事（地面師・降格など）が理由のときは、状態があってもその出来事のタイトルと本文にする（isOwnRetireEnding）
         // 本文：気力が減った理由（きっかけ）＋ 状態の文章（状態がなければ、理由ごとの「その後の決断」）
         // 気力が減った理由の優先度：悪いイベント（課の未達を含む）＞ 営業活動（電話・紹介営業・休日飛込のうち一番多く使ったもの）＞ 紹介ルートの維持（独立）
         const RETIRE_STATE_ORDER = ['rotting', 'zetsufucho', 'slump', 'awakening', 'hot'];
@@ -5930,11 +5931,15 @@
                               '不思議なことに、近ごろは歯車がよくかみ合っていた。だからこそ、ここが引き際だと思えた。すっきりとした顔で、退職届を差し出した。'
                           ] }
         };
+        // 退職の文が、その月のレポートに出た出来事の文と合うか（出来事の文が分からないときは合うものとして扱う）
+        const retireTextFits = (v, re) => !(v && v.eventText) || re.test(v.eventText);
+        const isRetireByStaffResign = v => /引き止め/.test((v && v.eventText) || '');
         const RETIRE_CAUSE_TEXTS = {
             pawahara: { icon: '🤬', tone: 'bad', title: 'パワハラに耐えかねて退職',
                         situation: v => (getLastingEffect('bossGrudge')
                             ? '電話ノルマに異を唱えて以来、上司の当たりは日に日にきつくなった。そして今日、理不尽な怒声が最後の一押しになった。'
-                            : pickRetireText(rankBand() === 'top' ? [
+                            // 2つ目の文は、人前で怒鳴られた・責められた出来事のときだけ
+                            : pickRetireText((rankBand() === 'top' ? [
                                 '部長からの理不尽なパワハラが、最後の一押しになった。',
                                 '役員の前で責め立てられたあの日から、部長の足音が聞こえるだけで体がこわばるようになった。'
                             ] : rankBand() === 'mid' ? [
@@ -5944,7 +5949,7 @@
                                 '上司からの理不尽なパワハラが、最後の一押しになった。',
                                 state.rankIndex === 1 ? '後輩の目の前で怒鳴られたあの日から、上司の足音が聞こえるだけで体がこわばるようになった。'
                                     : 'みんなの前で怒鳴られたあの日から、上司の足音が聞こえるだけで体がこわばるようになった。'
-                            ], v && v.pick)),
+                            ]).slice(0, retireTextFits(v, rankBand() === 'top' ? /役員/ : /前で|全員|朝礼|怒鳴|罵/) ? 2 : 1), v && v.pick)),
                         decision: () => pickRetireText([
                             '「このままでは自分が壊れる」——そう思った瞬間、退職届を書いていた。',
                             '翌朝、会社の最寄り駅で、どうしても電車を降りられなかった。その日のうちに、退職を伝えた。'
@@ -5963,47 +5968,63 @@
             claim:    { icon: '📞', tone: 'bad', title: 'クレーム対応に疲れ果てて退職',
                         situation: v => pickRetireText([
                             '度重なるクレームの処理に追われ、残っていた気力が少しずつ削られていった。',
-                            rankBand() === 'junior' ? '「説明と違う！」——鳴りやまないクレームの電話に、頭を下げ続ける日々だった。'
-                                : '「責任者を出せ！」——部下のお客様のクレームまで背負い、頭を下げ続ける日々だった。'
+                            ...(rankBand() === 'junior' ? ['「説明と違う！」——鳴りやまないクレームの電話に、頭を下げ続ける日々だった。']
+                                : retireTextFits(v, /部下|上の人/) ? ['「責任者を出せ！」——部下のお客様のクレームまで背負い、頭を下げ続ける日々だった。'] : [])
                         ], v && v.pick),
                         decision: () => pickRetireText([
                             '電話が鳴るたびに身構える毎日に、もう耐えられなかった。',
                             '謝ることには慣れた。けれど、慣れていく自分が怖くなった。会社を去ることにした。'
                         ]) },
             dotacan:  { icon: '🌧', tone: 'bad', title: 'ドタキャンで心が折れて退職',
-                        situation: () => pickRetireText([
-                            '土砂降りの中でアポをドタキャンされ、張りつめていた糸が切れた。',
-                            '冷たい雨の中、約束の時間を過ぎても、お客様は現れなかった。電話は、つながらないままだった。'
-                        ]),
-                        decision: () => pickRetireText([
-                            'ずぶ濡れの帰り道で、もうこの仕事は続けられないと悟った。',
-                            '駅までの道のりが、やけに長かった。家に着くころには、辞める決心がついていた。'
+                        situation: v => (/留守/.test((v && v.eventText) || '') ? '1時間かけて向かった約束の家に、お客様はいなかった。電話は、つながらないままだった。'
+                            : /見送ります/.test((v && v.eventText) || '') ? '「やっぱり今回は見送ります」——約束の日の朝に届いた短い連絡で、張りつめていた糸が切れた。'
+                            : pickRetireText([
+                                '土砂降りの中でアポをドタキャンされ、張りつめていた糸が切れた。',
+                                '冷たい雨の中、約束の時間を過ぎても、お客様は現れなかった。電話は、つながらないままだった。'
+                            ])),
+                        decision: v => pickRetireText([
+                            ...(retireTextFits(v, /土砂降り/) ? ['ずぶ濡れの帰り道で、もうこの仕事は続けられないと悟った。'] : []),
+                            ...(retireTextFits(v, /土砂降り|留守/) ? ['駅までの道のりが、やけに長かった。家に着くころには、辞める決心がついていた。'] : []),
+                            ...(v && /見送ります/.test(v.eventText || '') ? ['空いてしまった予定を、埋め直す気力がなかった。その日のうちに、辞める決心がついた。'] : [])
                         ]) },
             broken:   { icon: '💔', tone: 'bad', title: '案件崩壊で退職',
-                        situation: () => pickRetireText([
-                            '契約目前だった案件が壊れ、積み上げてきたものが音を立てて崩れた。',
-                            'ハンコを押す寸前で、お客様の融資が下りなかった。手の中にあったはずの契約が、白紙に戻った。'
-                        ]),
+                        // 見込案件の破談と、日々の出来事の「案件が壊れた」で、起きたことに合う文を出す
+                        situation: v => (/他社/.test((v && v.eventText) || '') ? '時間をかけて進めてきた商談が、あと一歩のところで他社に流れた。手の中にあったはずの契約が、すり抜けていった。'
+                            : /放置/.test((v && v.eventText) || '') ? '追いきれなかった商談が、気づいたときには白紙になっていた。手の中にあったはずの契約が、すり抜けていった。'
+                            : /親に反対/.test((v && v.eventText) || '') ? '「親に反対されて……」——契約の前日に、その一言ですべてが白紙に戻った。'
+                            : (v && v.fromPipe) ? '時間をかけて進めてきた商談が、最後の最後で破談になった。積み上げてきたものが、音を立てて崩れた。'
+                            : pickRetireText([
+                                '契約目前だった案件が壊れ、積み上げてきたものが音を立てて崩れた。',
+                                ...(retireTextFits(v, /ローン/) ? ['ハンコを押す寸前で、お客様の融資が下りなかった。手の中にあったはずの契約が、白紙に戻った。'] : [])
+                            ])),
                         decision: () => pickRetireText([
                             'もう一度ゼロから始める気力は、残っていなかった。',
                             '何か月もかけた準備が、一本の電話で消えた。その空白を、もう埋められなかった。'
                         ]) },
             trouble:  { icon: '📄', tone: 'bad', title: '契約トラブルで退職',
-                        situation: () => pickRetireText([
+                        situation: v => pickRetireText([
                             '契約トラブルの後始末に追われ、心も体もすり減っていった。',
-                            '物件を渡したあとで、契約書の不備が見つかった。謝罪と書類の作り直しに、何週間も追われた。'
+                            ...(retireTextFits(v, /不備/) ? ['契約書の不備が見つかった。謝罪と書類の作り直しに、何週間も追われた。'] : [])
                         ]),
                         decision: () => pickRetireText([
                             '責任の重さに耐えきれず、身を引くことにした。',
                             'お客様に頭を下げ続けた日々の終わりに、自分から身を引くことにした。'
                         ]) },
             kain:     { icon: '😰', tone: 'bad', title: '課員のトラブルで退職',
-                        situation: () => pickRetireText([
-                            '課員が起こしたトラブルの尻ぬぐいに、奔走する日々が続いた。',
+                        // 退職を申し出た部下の引き止めが理由のときは、その話にする。課長でない人（サブ）は「部下のトラブル」
+                        titleOf: v => (isRetireByStaffResign(v) ? '部下の引き止めに疲れ果てて退職' : state.rankIndex >= 4 ? null : '部下のトラブルで退職'),
+                        situation: v => (isRetireByStaffResign(v) ? pickRetireText([
+                            '「もう限界です」——退職届を持ってきた部下を、夜遅くまで引き止めた。その夜、自分の限界にも気づいてしまった。',
+                            '退職届を持ってきた部下の話を、何日もかけて聞き続けた。引き止める言葉が、自分の心にはもう響かなくなっていた。'
+                        ]) : pickRetireText([
+                            `${state.rankIndex >= 4 ? '課員' : '部下'}が起こしたトラブルの尻ぬぐいに、奔走する日々が続いた。`,
                             'お客様の前で、部下の代わりに何度も頭を下げた。'
-                        ]),
-                        decision: () => pickRetireText([
-                            '課を守りきれなかった責任を取り、職を辞することにした。',
+                        ])),
+                        decision: v => pickRetireText(isRetireByStaffResign(v) ? [
+                            '部下の退職届を前にして、うらやましいと思った自分がいた。会社を去ることにした。',
+                            '「辞めるな」と言う資格が、もう自分にはない気がした。静かに退職届を出した。'
+                        ] : [
+                            ...(state.rankIndex >= 4 ? ['課を守りきれなかった責任を取り、職を辞することにした。'] : ['上に立つ者としての責任を取り、職を辞することにした。']),
                             'かばいきれなかった自分を、許せなかった。静かに退職届を出した。'
                         ]) },
             section:  { icon: '📉', tone: 'bad', title: '課の未達の責任を取って退職',
@@ -6034,7 +6055,7 @@
             phone:    { icon: '☎️', tone: 'bad', title: '報われない電話営業に疲れて退職',
                         situation: v => pickRetireText(v.phoneDeals > 0 && (state.bestMonthRank || TOTAL_STAFF_COUNT) <= 10 ? [
                             `一度は、全社${state.bestMonthRank}位に名前が載った月もあった。それでも、1日${v.dailyPhone}本の毎日は、何ひとつ変わらなかった。`,
-                            `全社${state.bestMonthRank}位を取ったあの月も、今では遠い記憶だった。1日${v.dailyPhone}本、受話器を置けない毎日に、心も体もすり減っていった。`
+                            ...(state.lastTop10Month != null && state.month - state.lastTop10Month < 6 ? [] : [`全社${state.bestMonthRank}位を取ったあの月も、今では遠い記憶だった。1日${v.dailyPhone}本、受話器を置けない毎日に、心も体もすり減っていった。`])
                         ] : v.phoneDeals > 0 ? [
                             `1日${v.dailyPhone}本、来る日も来る日も電話をかけ続けた。数字はなんとか作れても、休む間もない毎日に心も体もすり減っていった。`,
                             `1日${v.dailyPhone}本の電話で、なんとか数字はつないできた。けれど受話器を置いた瞬間、自分の中に何も残っていないことに気づいた。`,
@@ -6051,7 +6072,7 @@
                             '成約の喜びより、明日また始まる架電の重さのほうが勝ってしまった。そうして、会社を去った。'
                         ] : [
                             '結果の出ない電話をかけ続ける毎日に意味を見いだせなくなり、会社を去ることにした。',
-                            '鳴らない電話と、白紙の手帳。それが、この数ヶ月で手にしたすべてだった。会社を辞めることにした。',
+                            ...(state.everAchievedTarget ? [] : ['鳴らない電話と、白紙の手帳。それが、この数ヶ月で手にしたすべてだった。会社を辞めることにした。']),
                             '明日も同じ一日が来る——そう思った瞬間、体が動かなくなった。会社を去ることにした。'
                         ], v.pick) },
             zero:     { icon: '🥶', tone: 'bad', title: '数字ゼロが続いて退職',
@@ -6156,7 +6177,15 @@
                                 `気がつけば、${getGoalYears()}年目のカレンダーも残り1枚になっていた。息も絶え絶えに、どうにかゴールへたどり着いた。${getGoalYears()}年間を終えて、そのまま会社を去った。`
                             ])) },
             door:     { icon: '👟', tone: 'bad', title: '休日返上で燃え尽きて退職',
-                        situation: v => pickRetireText((v.dailyDoor || 0) > RETIRE_DOOR_COUNT_MENTION ? [
+                        // 「何ヶ月も休めていない」は、休日飛込を3ヶ月以上続けているときだけ
+                        situation: v => pickRetireText(v.doorMonths != null && v.doorMonths < 3 ? [
+                            (v.dailyDoor || 0) > RETIRE_DOOR_COUNT_MENTION
+                                ? `休日も返上して、1日${v.dailyDoor}件の飛込で街を歩き回った。体を休める日は、1日も残っていなかった。`
+                                : '休日も返上して、飛込に出た。体を休める日は、1日も残っていなかった。',
+                            (v.dailyDoor || 0) > RETIRE_DOOR_COUNT_MENTION
+                                ? `休日のたびに、知らない街のインターホンを押し続けた。1日${v.dailyDoor}件、断られる声だけが耳に残った。`
+                                : '休日のたびに、知らない街のインターホンを押した。断られる声だけが、耳に残った。'
+                        ] : (v.dailyDoor || 0) > RETIRE_DOOR_COUNT_MENTION ? [
                             `休日も返上して、1日${v.dailyDoor}件の飛込で街を歩き回った。気づけば、何ヶ月もまともに体を休めていなかった。`,
                             `休日のたびに、知らない街のインターホンを押し続けた。1日${v.dailyDoor}件、断られる声だけが耳に残った。`
                         ] : [
@@ -6246,7 +6275,7 @@
             sick:     { icon: '🤒', tone: 'bad', title: '体調を崩して退職',
                         situation: v => pickRetireText([
                             '体調が悪いのを押して、無理に出社を続けた。',
-                            '熱があるのを隠して、マスクをつけたまま電話をかけ続けた。',
+                            ...(v.dailyPhone === 0 ? [] : ['熱があるのを隠して、マスクをつけたまま電話をかけ続けた。']),
                             '「少し休めば治る」と自分に言い聞かせ、病院にも行かずに働き続けた。'
                         ], v.pick),
                         decision: () => pickRetireText([
@@ -6254,9 +6283,9 @@
                             'ある朝、ベッドから起き上がれなくなった。医師に休むようすすめられ、会社を去ることにした。'
                         ]) },
             openhouse: { icon: '🏠', tone: 'bad', title: '休日がつぶれ続けて退職',
-                        situation: () => pickRetireText([
-                            'オープンハウスの当番で、また週末がつぶれた。',
-                            '週末はオープンハウス、平日は電話。丸一日なにもしなかった日が、思い出せなかった。'
+                        situation: v => pickRetireText([
+                            `オープンハウスの当番で、${((state.choiceEventCounts || {}).openHouse || 2) > 1 ? 'また' : '貴重な'}週末がつぶれた。`,
+                            ...(v && v.dailyPhone === 0 ? [] : ['週末はオープンハウス、平日は電話。丸一日なにもしなかった日が、思い出せなかった。'])
                         ]),
                         decision: () => pickRetireText([
                             '休みのない毎日に心が追いつかなくなり、会社を去ることにした。',
@@ -6328,16 +6357,17 @@
             itabasami: { icon: '🥪', tone: 'bad', title: '板挟みに疲れて退職',
                         situation: () => pickRetireText([
                             '上からは詰められ、下からは突き上げられる毎日が続いた。',
-                            '部長の指示と、部下の不満。その板挟みの日々が、何ヶ月も続いた。'
+                            '課長の指示と、部下の不満。どちらの言い分も分かるからこそ、心がすり減っていった。'
                         ]),
                         decision: () => pickRetireText([
                             'どちらの顔も立てられない自分に疲れ果て、会社を去ることにした。',
                             '「間に立つ」ことに、もう疲れてしまった。会社を去ることにした。'
                         ]) },
             other:    { icon: '📉', tone: 'bad', title: '気力が尽きて退職',
-                        situation: () => pickRetireText([
-                            '目標の未達や赤字が重なり、気力の限界を越えてしまった。',
-                            '数字に追われるうちに、何のために頑張っているのか、分からなくなっていった。'
+                        situation: v => pickRetireText([
+                            ...(v && v.deficit ? ['大きな赤字案件の損失が、重くのしかかった月だった。']
+                                : !v || v.missStreak === undefined || v.missStreak > 0 ? ['目標の未達が重なり、気力の限界を越えてしまった。'] : []),
+                            ...(v && v.deficit ? [] : ['数字に追われるうちに、何のために頑張っているのか、分からなくなっていった。'])
                         ]),
                         decision: () => pickRetireText([
                             '張りつめていたものが切れ、ついに退職を決めた。',
@@ -6393,6 +6423,12 @@
             for (let i = state.history.length - 1; i >= 0 && state.history[i].sales <= 0; i--) n++;
             return n;
         }
+        // 休日飛込を続けている月数（今月を含む）
+        function getDoorStreak() {
+            let n = 0;
+            for (let i = state.history.length - 1; i >= 0 && ((state.history[i].act || {}).door || 0) > 0; i--) n++;
+            return n;
+        }
         // 昇格が順調か：直近12ヶ月以内に昇格（今もその役職以上）か係長以上で、直近12ヶ月に降格していない
         const RISING_RECENT_MONTHS = 12;
         function getRisingCareerInfo() {
@@ -6443,13 +6479,22 @@
             if (monthRank != null && monthRank <= BURNOUT_MAX_RANK) return true;
             return monthSales >= target * BURNOUT_SALES_MULT && (monthRank == null || monthRank <= BURNOUT_SALES_MAX_RANK);
         }
+        const RETIRE_BIG_EVENT_LOSS = 7;      // 気力がこれ以上減った出来事は「大きな出来事」（覚醒中に軽くなった-10も入る）
+        // 題名も本文も、状態（腐りかけ・スランプなど）ではなく、きっかけそのものの結末にするか
+        //   ・大きな出来事が理由のとき
+        //   ・絶好調（やりきって退職）なのに、つらい出来事・0円・未達続き・叱責が理由のときや、その月の数字がないとき
+        function isOwnRetireEnding(causeKey, badEvent, cond, sales) {
+            if (RETIRE_FORWARD_BRIDGES[causeKey]) return false;   // 転職・独立は、もともと自分の題名を使う
+            const byEvent = !!badEvent && badEvent.key === causeKey;
+            if (byEvent && badEvent.loss >= RETIRE_BIG_EVENT_LOSS) return true;
+            return getRetireStateKey(cond) === 'hot' && causeKey !== 'burnout' && (byEvent || ['zero', 'miss', 'scold', 'other'].includes(causeKey) || !(sales > 0));
+        }
         function getRetireCauseKey({ badEvent, activityDrain, routeDrain, routeCount = 0, losses = [], quota = false, zeroStreak = 0, missStreak = 0, achieved = false }) {
-            // 悪い出来事は、その月にいちばん大きく気力を減らしたときだけ（転職の迷いのように、気力の減りがない理由はそのまま優先）
-            if (badEvent) {
-                const otherMax = Math.max(0, activityDrain.phone || 0, activityDrain.email || 0, activityDrain.door || 0, routeDrain || 0,
-                    ...losses.filter(x => !['イベント', '課の未達', '炎上'].includes(x.label)).map(x => x.amount));
-                if (badEvent.loss === 0 || badEvent.loss >= otherMax) return badEvent.key;
-            }
+            // その月の1つ1つの減りのうち、いちばん大きいもの（「営業」「維持費」は合計なので、電話・紹介・飛込などの内訳のほうで比べる）
+            const maxDrain = (...skip) => Math.max(0, activityDrain.phone || 0, activityDrain.email || 0, activityDrain.door || 0, routeDrain || 0,
+                ...losses.filter(x => !['営業', '維持費', 'イベント', '課の未達', '炎上', '見込案件の破談', ...skip].includes(x.label)).map(x => x.amount));
+            // 大きな出来事（地面師・パワハラなど）があった月は、営業でどれだけ気力を使っていても、その出来事が理由（転職の迷いのように、気力の減りがない理由もそのまま優先）
+            if (badEvent && (badEvent.loss === 0 || badEvent.loss >= RETIRE_BIG_EVENT_LOSS || badEvent.loss >= maxDrain())) return badEvent.key;
             if (achieved) return 'burnout';
             const lossOf = (...labels) => losses.filter(x => labels.includes(x.label)).reduce((sum, x) => sum + x.amount, 0);
             const situations = [];
@@ -6460,14 +6505,14 @@
                 const quotaLoss = scoldOnly + (activityDrain.phone || 0);
                 if (quotaLoss > 0) situations.push(['scold', quotaLoss]);
             } else if (scoldOnly > 0) {
-                const otherMax = Math.max(0, activityDrain.phone || 0, activityDrain.email || 0, activityDrain.door || 0, routeDrain || 0,
-                    ...losses.filter(x => !['電話本数', 'イベント', '課の未達', '炎上'].includes(x.label)).map(x => x.amount));
-                if (scoldOnly >= otherMax) situations.push(['scold', scoldOnly]);
+                if (scoldOnly >= maxDrain('電話本数')) situations.push(['scold', scoldOnly]);
             }
             if (missStreak >= RETIRE_MISS_MIN_STREAK) situations.push(['miss', lossOf('未達')]);
             if (situations.length > 0) return situations.reduce((best, x) => (x[1] > best[1] ? x : best))[0];
+            // 小さな悪い出来事も、営業活動や紹介ルートの維持よりは優先する
+            if (badEvent) return badEvent.key;
             const upkeepKey = routeCount >= RETIRE_UPKEEP_MIN_ROUTES ? 'upkeep' : 'routeLoad';
-            const parts = [['phone', activityDrain.phone || 0], ['email', activityDrain.email || 0], ['door', activityDrain.door || 0], [upkeepKey, routeDrain || 0]];
+            const parts = [['other', lossOf('赤字', '赤字案件')], ['phone', activityDrain.phone || 0], ['email', activityDrain.email || 0], ['door', activityDrain.door || 0], [upkeepKey, routeDrain || 0]];
             const top = parts.reduce((best, p) => (p[1] > best[1] ? p : best));
             if (top[1] > 0) return top[0];
             return 'other';
@@ -6505,7 +6550,7 @@
                 };
             }
             // 燃え尽きは、悪い状態（腐りかけ・スランプ・絶不調）の文より優先する。絶好調・覚醒のときはそちらの結末のまま
-            const rawStateKey = getRetireStateKey(cond);
+            const rawStateKey = opts.own ? null : getRetireStateKey(cond);
             const stateKey = (causeKey === 'burnout' && !['hot', 'awakening'].includes(rawStateKey)) ? null : rawStateKey;
             const st = stateKey ? RETIRE_STATE_TEXTS[stateKey] : null;
             // 転職・独立は、行き先の決まった退職。状態（スランプ・腐りかけなど）の締めは付けず、
@@ -6521,7 +6566,7 @@
                 };
             }
             // 昇格が順調な人の、営業活動が理由の退職は「息切れ」の結末に
-            const rising = (!st && ['phone', 'email', 'door'].includes(causeKey)) ? getRisingCareerInfo() : null;
+            const rising = (!st && ['phone', 'email', 'door'].includes(causeKey) && !(causeKey === 'door' && vars.doorMonths < 3)) ? getRisingCareerInfo() : null;
             if (rising) {
                 causeKey = `${causeKey}Rising`;
                 cause = RETIRE_CAUSE_TEXTS[causeKey];
@@ -6567,7 +6612,7 @@
             const decision = isEarlyQuit ? pickRetireText(earlyFit.length ? earlyFit : earlyTexts) : cause.decision(vars);
             const body = situation + (st ? stText : decision);
             return {
-                title: st ? st.title : cause.title,
+                title: st ? st.title : (cause.titleOf && cause.titleOf(vars)) || cause.title,
                 desc: `${body}\n${statsLine}`,
                 icon: st ? st.icon : cause.icon,
                 tone: st ? st.tone : cause.tone,
@@ -7348,7 +7393,13 @@
             const condAtStart = { conditionMode: state.conditionMode, formMode: state.formMode, awakeningActive: state.awakeningActive };
             const routeCountAtStart = state.routes.length;
             const quotaAtStart = isPhoneQuotaActive();   // 上司の指示（電話1日350本以上）の月か（退職の理由に使う）
-            let retireBadEvent = null; // この月に起きた悪いイベント（退職理由用）
+            // この月に起きた悪い出来事（退職理由用）。同じ出来事で何度か減ったときは合計する
+            const retireEvents = {};
+            const addRetireEvent = (key, loss, text = '', pipe = false) => {
+                const e = retireEvents[pipe ? 'pipe' : key] ??= { key, loss: 0, top: -1, text: '', pipe };
+                e.loss = round1(e.loss + loss);
+                if (loss >= e.top) { e.top = loss; e.text = text; }
+            };
             const routeProbMult = state.awakeningActive ? 2 : 1; // 覚醒時は新規ルート獲得率2倍
             const appraisalPct = getAppraisalPct();               // 査定を捌く%（月初めの気力で決まる）
             const appraisalCapped = appraisalPct < getAppraisalPref();
@@ -7544,7 +7595,7 @@
                 CHOICE_EVENTS[monthEvent.key].resolve(monthEvent.choice, monthEvent, {
                     loseEnergy, gainEnergy, eventNotes, recordDeal, pushDeal, effDmHitProb, newLasting,
                     newRoutes: newRoutesThisMonth,
-                    setBadEvent: (key, loss) => { if (!retireBadEvent || loss >= retireBadEvent.loss) retireBadEvent = { key, loss }; }
+                    setBadEvent: addRetireEvent
                 });
                 dealAmountBigMult = isBigDealPolicy() ? POLICY_BIGDEAL_AMOUNT : 1;
             }
@@ -7800,21 +7851,22 @@
                 const loss = floorEnergy(applyEnergyDrainFactor(pick.rawLoss));
                 const badText = pickDailyEventText('bad_', pick);
                 loseEnergy('イベント', loss, lossNote(`${badText}（気力-${loss}）`));
-                if (!retireBadEvent || loss >= retireBadEvent.loss) retireBadEvent = { key: pick.key, loss };
+                addRetireEvent(pick.key, loss, badText);
             }
             // 課員のトラブル（課長のみ）：ほかの出来事とは別に、毎月10%
             if (state.rankIndex === 4 && Math.random() < KAIN_TROUBLE_PROB) {
                 const pick = KACHO_BAD_EVENTS[0];
                 const loss = floorEnergy(applyEnergyDrainFactor(pick.rawLoss));
-                loseEnergy('イベント', loss, lossNote(`${pickDailyEventText('bad_', pick)}（気力-${loss}）`));
-                if (!retireBadEvent || loss >= retireBadEvent.loss) retireBadEvent = { key: pick.key, loss };
+                const kainText = pickDailyEventText('bad_', pick);
+                loseEnergy('イベント', loss, lossNote(`${kainText}（気力-${loss}）`));
+                addRetireEvent(pick.key, loss, kainText);
             }
             // 課が未達だった（課長のみ）：自分の月の数字（月間目標比）が低いほど起きやすい。月末に気力-50
             const teamMult = getLastingEffect('teamBond') ? TEAM_BOND_MULT : (getLastingEffect('teamHole') ? TEAM_HOLE_MULT : 1);
             if (state.rankIndex === 4 && Math.random() < getSectionMissProb(monthSales / rank.monthlyTarget) * teamMult) {
                 const loss = floorEnergy(applyEnergyDrainFactor(SECTION_MISS_LOSS));
                 loseEnergy('課の未達', loss, lossNote(`📉 課が未達だった…部長に詰められ、課員のフォローにも追われた（気力-${loss}）`));
-                if (!retireBadEvent || loss >= retireBadEvent.loss) retireBadEvent = { key: 'section', loss };
+                addRetireEvent('section', loss);
             }
 
             // 11. 全社ランキング計算＆単月トップ10の表彰（気力+30、さらに12%で基礎気力+1）
@@ -7849,7 +7901,7 @@
             if (getLastingEffect('buzz') && Math.random() < BUZZ_FLAME_PROB) {
                 const loss = floorEnergy(applyEnergyDrainFactor(BUZZ_FLAME_LOSS));
                 loseEnergy('炎上', loss, lossNote(`💢 動画のひと言が切り取られて炎上…動画はすべて削除した（気力-${loss}）`));
-                if (!retireBadEvent || loss >= retireBadEvent.loss) retireBadEvent = { key: 'enjou', loss };
+                addRetireEvent('enjou', loss);
                 state.lastingEffects = state.lastingEffects.filter(e => e.type !== 'buzz');
             }
             // 地面師の影を断ったあと：何ヶ月かして、本当に地面師だったかがニュースでわかる
@@ -7861,12 +7913,13 @@
                 }
                 else eventNotes.push('📰 あの地主は本物だったらしい。他社が大きな取引をまとめたと聞いた…');
             }
+            // 見込案件の破談の痛手も、退職の理由の候補にする
+            if (pre.maxLoss > 0) addRetireEvent('broken', pre.maxLoss, '', true);
+            brokenPipelines.forEach(b => { if (b.loss > 0) addRetireEvent('broken', b.loss, b.text, true); });
+            // いちばん大きく気力を減らした出来事を、退職の理由の候補にする
+            let retireBadEvent = Object.values(retireEvents).reduce((best, e) => (!best || e.loss >= best.loss ? e : best), null);
             // 転職に心が揺れている間の退職は「転職を決意して退職」（ほかの悪いイベントがないとき）
             if (!retireBadEvent && getLastingEffect('headhunt')) retireBadEvent = { key: 'headhunt', loss: 0 };
-
-            // 見込案件の破談の痛手も、退職の理由の候補にする
-            const pipeLoss = Math.max(pre.maxLoss, ...brokenPipelines.map(b => b.loss));
-            if (pipeLoss > 0 && (!retireBadEvent || pipeLoss > retireBadEvent.loss)) retireBadEvent = { key: 'broken', loss: pipeLoss };
 
             // 退職判定：月初めの気力 − 減る分 ＋ その月の出来事で増える分（毎月の回復・療養は入れない）。マイナスなら退職の抽選
             const lossTotal = energyLosses.reduce((sum, x) => sum + x.amount, 0);
@@ -8020,16 +8073,19 @@
                 if (retiredAtMonthEnd) {
                     state.energy = 0;
                     updateAllUI();
-                    const ending = buildRetireEnding(
-                        getRetireCauseKey({ badEvent: retireBadEvent, activityDrain, routeDrain, routeCount: routeCountAtStart,
-                            losses: energyLosses, quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths,
-                            achieved: isBurnoutMonth(monthSales, target, monthOrgRank) }),
+                    const causeKey = getRetireCauseKey({ badEvent: retireBadEvent, activityDrain, routeDrain, routeCount: routeCountAtStart,
+                        losses: energyLosses, quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths,
+                        achieved: isBurnoutMonth(monthSales, target, monthOrgRank) });
+                    const byEvent = retireBadEvent && retireBadEvent.key === causeKey;
+                    const ending = buildRetireEnding(causeKey,
                         { dailyPhone, dailyEmail, dailyDoor, routeCount: routeCountAtStart,
                           phoneDeals: dealCounts.phone, emailDeals: dealCounts.referral + dealCounts.dm,
-                          quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths },
+                          quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths,
+                          deficit: monthDeficitSum < 0, doorMonths: getDoorStreak(),
+                          eventText: byEvent ? retireBadEvent.text || '' : '', fromPipe: !!(byEvent && retireBadEvent.pipe) },
                         condAtStart,
                         `（キャリア ${formatCareerDate(state.month)}・退職確率 ${formatRetirePct(retireChance)}）`,
-                        { agency: shouldUseRetireAgency() });
+                        { agency: shouldUseRetireAgency(), own: isOwnRetireEnding(causeKey, retireBadEvent, condAtStart, monthSales) });
                     showRetireEnding(ending);
                     return;
                 }
@@ -9449,7 +9505,7 @@
                 playRetireSuspense('😵 降格のショックで…', `退職確率 ${chanceText}`, retired, () => {
                     if (retired) {
                         const ending = buildRetireEnding('demotion', { title: title.replace(/^\S+\s+(?=\d)/, ''), from: rank.name, to: RANKS[state.rankIndex].name, steps: RANKS.indexOf(rank) - state.rankIndex }, state,
-                            `（キャリア ${formatCareerDate(state.month)}・退職確率 ${chanceText}）`);
+                            `（キャリア ${formatCareerDate(state.month)}・退職確率 ${chanceText}）`, { own: true });
                         showRetireEnding(ending);
                         return;
                     }
