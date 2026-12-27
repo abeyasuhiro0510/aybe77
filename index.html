@@ -1431,7 +1431,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.95</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.96</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1824,7 +1824,7 @@
                             <span class="block mt-1">・<strong>強気に出る</strong>：見込額が上がり、信頼が下がります。信頼がなくなると、その場で破談になります。</span>
                             <span class="block">・<strong>譲歩する</strong>：見込額が下がり、信頼が上がります。</span>
                             <span class="block">・<strong>信頼を高める</strong>：今月は条件の話をせず、翌月に信頼が大きく上がります。</span>
-                            <span class="block">・<strong>契約を詰める</strong>：一発勝負です。信頼が高いほど決まりやすく、断られると破談になります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
+                            <span class="block">・<strong>契約を詰める</strong>：一発勝負です。決まれば、見込額がそのまま成績になります。信頼が高いほど決まりやすく、断られると破談になります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
                         <li><strong>強気と譲歩は月5回まで：</strong>1件につき、合わせて5回まで押せます。翌月に持ち越すと、また5回に戻ります。<strong>見込額も信頼も、動く大きさは押すたびに違います</strong>。信頼の動きやすさは、お客様によっても違います。ただし、強気か譲歩を押した月は「信頼を高める」が使えません。</li>
                         <li><strong>言葉の読み方：</strong>同じ気持ちでも、お客様の言葉には少しゆらぎがあります。1回の言葉で決めつけず、何回かの流れで見て、もう一度押すか、契約を詰めるかを見極めてください。</li>
                         <li><strong>月をまたぐと：</strong>話が流れて、破談になることがあります。信頼が低いほど、また、持ち越すほど流れやすくなります。</li>
@@ -7087,7 +7087,7 @@
             const size = item.dropBase - (act === 'push' ? 0 : PIPE_STEP.yieldLess) + randInt(-PIPE_STEP.swing, PIPE_STEP.swing);
             return act === 'push' ? -Math.max(0, size) : Math.max(0, size);
         }
-        // rawAmount：コンディション・期の方針・選択イベントの倍率を掛ける前の金額（それらは契約が成立した月のものを掛ける）
+        // rawAmount：最初の見込額（コンディション・期の方針・選択イベントの倍率は、呼び出す側で掛けておく）
         function createPipeline(channel, rawAmount, route = null) {
             const item = {
                 id: state.nextPipelineId++,
@@ -7267,18 +7267,15 @@
             mp.notes.push(lossNote(`💔 見込案件が破談「${item.name}」：${text}${loss > 0 ? `（気力-${loss}）` : ''}`));
             return { kind: 'lose', loss, name: item.name, text, amount: getPipelineAmount(item) };
         }
-        // 成約：決まった月のコンディション・期の方針・選択イベントの倍率を掛けて、通期・通算へすぐに足す
+        // 成約：画面に見えている見込額のまま、通期・通算へすぐに足す（コンディションや方針の倍率は、案件が生まれたときに入れてある）
         function winPipeline(item) {
-            const mods = getChoiceEventMods();
-            const cond = applyConditionAmountEffect(getPipelineAmount(item));
-            const range = r => (r ? randRange(r[0], r[1]) : 1);
-            const amount = Math.max(1, Math.round(cond.amount * mods.amountMult * range(mods.amountRange) * (item.channel === 'phone' ? range(mods.phoneAmountRange) : 1)));
+            const amount = getPipelineAmount(item);
             removePipeline(item);
             const mp = getMonthPipe();
             mp.sales += amount;
             mp.counts[item.channel]++;
             mp.sums[item.channel] += amount;
-            mp.lines.push({ amount, line: `✍️ 見込案件 成約済み「${item.name}」（${item.source}）：${formatSignedAmount(amount)}${cond.tag ? ' ' + cond.tag : ''}` });
+            mp.lines.push({ amount, line: `✍️ 見込案件 成約済み「${item.name}」（${item.source}）：${formatSignedAmount(amount)}` });
             state.termSales += amount;
             state.totalCareerSales += amount;
             state.totalDeals++;
@@ -7313,7 +7310,7 @@
             updateAllUI();
             autoSave();   // 1手ごとに保存（読み込み直しても、出た結果は変わらない）
         }
-        // 期の方針・選択イベントがまだ決まっていないときは、先にそちらを選んでもらう（契約額に効くため）
+        // 期の方針・選択イベントがまだ決まっていないときは、先にそちらを選んでもらう
         function openPendingChoiceFirst() {
             if (state.policyChoice) { openPolicyModal(); return true; }
             if (state.choiceEvent) { openChoiceEventModal(); return true; }
@@ -7439,7 +7436,14 @@
             // 今月すでに確定した見込案件の成約（通期・通算には決まった時点で足してあるので、月の成績にだけ合流させる）
             const pre = takeMonthPipe();
             const newPipelines = [];
-            const addPipeline = (channel, amount, route = null) => { newPipelines.push(createPipeline(channel, amount, route)); };
+            // 絶好調・腐りかけ・期の方針・選択イベントの倍率は、案件が生まれた月に見込額へ入れておく（契約が成立したら、画面に見えている見込額のまま計上する）
+            const addPipeline = (channel, amount, route = null) => {
+                const phoneMult = channel === 'phone' && evMods.phoneAmountRange ? randRange(evMods.phoneAmountRange[0], evMods.phoneAmountRange[1]) : 1;
+                const est = applyDealMultipliers(amount * phoneMult);
+                const item = createPipeline(channel, est.amount, route);
+                item.bornTag = est.tag;   // 生まれた月のレポートに出す（🔥絶好調 など）
+                newPipelines.push(item);
+            };
 
             let monthSales = pre.sales;
             let referralPositiveDealsCount = pre.counts.referral;
@@ -7709,7 +7713,7 @@
 
             // 今月生まれた見込案件（来月から「見込管理」で交渉できる）
             if (newPipelines.length > 0) {
-                const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）`;
+                const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）${p.bornTag ? ' ' + p.bornTag : ''}`;
                 if (newPipelines.length <= 3) newPipelines.forEach(p => eventNotes.push(`💼 見込案件：${lineOf(p)}。来月、「見込管理」で交渉できます`));
                 else eventNotes.push(`💼 見込案件が ${newPipelines.length}件生まれた（見込額の合計 ${newPipelines.reduce((sum, p) => sum + getPipelineAmount(p), 0).toLocaleString()}万円）。来月、「見込管理」で交渉できます`);
             }
