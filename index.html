@@ -1433,7 +1433,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.11</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.12</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1820,7 +1820,7 @@
                     </summary>
                     <div class="px-3 pb-3">
                     <ul class="list-disc list-inside space-y-1">
-                        <li><strong>見込案件とは：</strong>電話・反響DM・紹介ルート・一括査定の話の一部は、その場では決まらず<strong>見込案件</strong>になり、翌月から交渉できます。交渉そのものに気力は使いません。</li>
+                        <li><strong>見込案件とは：</strong>電話・反響DM・紹介ルート・一括査定の話の一部は、その場では決まらず<strong>見込案件</strong>になり、翌月から交渉できます（紹介ルートからは、まれです）。交渉そのものに気力は使いません。</li>
                         <li><strong>お客様の本気度：</strong>数字では見えません。<strong>お客様の言葉と、その変わり方</strong>から読んでください。中には、本音とちがうことを言うお客様もいます。</li>
                         <li><strong>できることは4つ：</strong>
                             <span class="block mt-1">・<strong>強気に出る</strong>：見込額が上がり、信頼が下がります。信頼がなくなると、その場で破談になります。</span>
@@ -6939,9 +6939,9 @@
          *   信頼度・本音とちがうことを言うお客様かどうかは、画面に出さない
          * ============================================================================
          */
-        const PIPE_SHARE = 0.30;                 // 電話・反響DM・紹介のプラスの成約のうち、見込案件になる割合
+        const PIPE_SHARE = { phone: 0.30, dm: 0.30, referral: 0.05 };   // プラスの成約のうち、見込案件になる割合（電話・反響DM・紹介ルート）
         const IKKATSU_PIPE_PROB = 0.07;          // 一括査定が届いたときに、見込案件になる確率（その場で成約する確率とは別）
-        const PIPE_WIN_ENERGY = 15;              // 成約したときの気力の回復（計上による回復とは別）
+        const PIPE_WIN_ENERGY = 10;              // 成約したときの気力の回復（計上による回復とは別）
         const PIPE_LOSS_RATE = 0.01;             // 破談で減る気力 ＝ 見込額（下げる前の額が大きければそちら）の1%
         const PIPE_LOSS_MIN = 1;
         const PIPE_LOSS_MAX = 15;
@@ -7094,8 +7094,8 @@
 
         // ---- 発生 ----
         // 電話・反響DM・紹介のプラスの成約を、見込案件にするか（超絶ビッグディールの期と、ゲームの最後の月は、すべてその場で決まる）
-        function shouldBecomePipeline() {
-            return !isBigDealPolicy() && state.month < getMaxMonths() && Math.random() < PIPE_SHARE;
+        function shouldBecomePipeline(channel) {
+            return !isBigDealPolicy() && state.month < getMaxMonths() && Math.random() < PIPE_SHARE[channel];
         }
         function rollPipelineTrust(channel) {
             let roll = Math.random(), type = PIPE_TRUST_TYPES[PIPE_TRUST_TYPES.length - 1];
@@ -7529,7 +7529,7 @@
 
                 for (let i = 0; i < normalHits; i++) {
                     const raw = drawPhoneNormalDealAmount(stance.deficitRate);
-                    if (raw > 0 && shouldBecomePipeline()) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
+                    if (raw > 0 && shouldBecomePipeline('phone')) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
                     const { amount, tag } = applyDealMultipliers(luckAmount(raw), stance);
                     recordDeal('phone', amount);
                     if (amount > 0) tryDeriveRouteFromPhoneDeal(newRoutesThisMonth);
@@ -7538,7 +7538,7 @@
                 const smallHits = drawPhoneHitsWithDecay(monthlyPhones, P_TEL_SMALL, phoneProbMult * getBigDealProbMult(), phoneDecay);
                 for (let i = 0; i < smallHits; i++) {
                     const raw = drawPhoneSmallDealAmount();
-                    if (raw > 0 && shouldBecomePipeline()) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
+                    if (raw > 0 && shouldBecomePipeline('phone')) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
                     const { amount, tag } = applyDealMultipliers(luckAmount(raw), stance);
                     recordDeal('phone', amount);
                     if (amount > 0) tryDeriveRouteFromPhoneDeal(newRoutesThisMonth);
@@ -7590,7 +7590,7 @@
                     if (isBigDealPolicy() || Math.random() >= effDmHitProb) continue;   // 超絶ビッグディールの期は、DMからは出ない
                     dmHits++;
                     const raw = drawDmDealAmount();
-                    if (raw > 0 && shouldBecomePipeline()) { addPipeline('dm', applyStanceAmount(raw, PHONE_STANCES[DEFAULT_PHONE_STANCE])); continue; }
+                    if (raw > 0 && shouldBecomePipeline('dm')) { addPipeline('dm', applyStanceAmount(raw, PHONE_STANCES[DEFAULT_PHONE_STANCE])); continue; }
                     const { amount, tag } = applyDealMultipliers(raw, PHONE_STANCES[DEFAULT_PHONE_STANCE]);
                     recordDeal('dm', amount);
                     pushDeal('dm', amount, 1, formatDealLine('ＤＭ', amount, tag, '✉', 'がうまくまとまった'));
@@ -7676,7 +7676,7 @@
                         const routeRaw = drawRouteDealAmount(route.grade, getRouteStyleKey(route));
                         const routeAmountMult = getRouteAmountMult(route.grade);
                         // 1件目だけ、見込案件になることがある（連続成約の2件目からは、その場で決まる）
-                        if (dealNum + piped === 0 && routeRaw > 0 && shouldBecomePipeline()) {
+                        if (dealNum + piped === 0 && routeRaw > 0 && shouldBecomePipeline('referral')) {
                             piped = 1;
                             const base = routeRaw * getRouteDiscountMult(route.id);
                             addPipeline('referral', base * routeAmountMult, route);
