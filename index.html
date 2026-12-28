@@ -1431,7 +1431,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.96</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 1.98</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -2687,7 +2687,7 @@
         const GOOD_EVENT_PROB = 0.30;
         // 文は毎回ランダム（同じ文は続けて出ない）
         const GOOD_EVENTS = [
-            { key: 'meal', gain: 3, texts: [
+            { key: 'meal', gain: 4, texts: [
                 '🍖 先輩と焼肉に行ってリフレッシュした！',
                 '🍜 同期とラーメンをすすりながら、愚痴を言い合った！',
                 '🍺 仕事帰りの一杯が、やけにうまかった！'],
@@ -2703,16 +2703,16 @@
                 '🍖 課のみんなを連れて焼肉に行った。にぎやかな笑い声に、こちらまで元気をもらった！',
                 '🍶 部長に連れられて、小料理屋で静かに一杯やった！',
                 '🍺 ほかの課の課長と、仕事帰りに一杯。課長同士にしか分からない話で盛り上がった！'] },
-            { key: 'thanks', gain: 3, texts: [
+            { key: 'thanks', gain: 4, texts: [
                 '🙏 過去に契約したお客様から感謝の手紙が届いた！',
                 '🙏 「あの家にして本当によかった」と、前のお客様から電話をもらった！',
                 '🙏 引き渡したお客様から、手作りのお菓子が届いた！',
                 '🙏 前のお客様が、年賀状に新しい家での家族写真を添えてくれた！'] },
-            { key: 'rest', gain: 4, texts: [
+            { key: 'rest', gain: 5, texts: [
                 '💆 休日にサウナで完璧にととのった！',
                 '♨️ 休日に温泉でのんびりして、生き返った！',
                 '😴 休日に昼まで寝て、すっかり回復した！'] },
-            { key: 'chorei', gain: 2, texts: [
+            { key: 'chorei', gain: 3, texts: [
                 '📣 朝礼で営業姿勢を褒められた！',
                 '📣 朝礼で、自分のトークがお手本として紹介された！',
                 '📣 「最近、声に張りが出てきたな」と朝礼で言われた！'],
@@ -2728,7 +2728,7 @@
                 '📣 課の朝礼で話したことに、部下たちが大きくうなずいてくれた！',
                 '📣 部の朝礼で、部長が自分の課の取り組みを紹介してくれた！',
                 '📣 部下に「今朝の話、響きました」と声をかけられた！'] },
-            { key: 'boss', gain: 3, boss: true, texts: [   // 上司に怒られた・上司の視線が痛い月は出ない
+            { key: 'boss', gain: 4, boss: true, texts: [   // 上司に怒られた・上司の視線が痛い月は出ない
                 '👏 上司に褒められた！',
                 '👏 上司に「その粘り、悪くないぞ」と肩をたたかれた！',
                 '👏 上司が、珍しく缶コーヒーをおごってくれた！'],
@@ -2748,7 +2748,7 @@
         // texts：レポートの文（毎回ランダム。同じ文は続けて出ない）。msg は先頭の文
         const BAD_EVENTS = [
             // パワハラ（上司から：人前での叱責・人格否定・暴言・自腹の強要・過大／過小な要求・私生活への干渉）
-            { key: 'pawahara', msg: '🤬 朝礼で未達者として名前を呼ばれ、全員の目の前で叱責を受けた…', rawLoss: 3,
+            { key: 'pawahara', msg: '🤬 朝礼で未達者として名前を呼ばれ、全員の目の前で叱責を受けた…', rawLoss: 6,
               texts: [
                 '🤬 朝礼で未達者として名前を呼ばれ、全員の目の前で叱責を受けた…',
                 '🤬 「お前はできない人間なんだよ。なぜだか分かるか？」——一時間かけて、理詰めで納得させられた…',
@@ -2789,7 +2789,7 @@
                 '🤬 「降格させてやろうか」と、面談室で部長に一時間詰められた…',
                 '🤬 日曜の夜、部長から「来週の見込みを今すぐ出せ」と電話で呼びつけられた…'] },
             // モラハラ（立場に関係なく：嘲笑・嫌味・無視・仲間外れ。役職が上がると部下からも）
-            { key: 'morahara', msg: '😒 「ダメ人間の見本だな」と、みんなの前で嘲笑された…', rawLoss: 3,
+            { key: 'morahara', msg: '😒 「ダメ人間の見本だな」と、みんなの前で嘲笑された…', rawLoss: 6,
               texts: [
                 '😒 「ダメ人間の見本だな」と、みんなの前で嘲笑された…',
                 '😒 「お前のせいで、みんなが迷惑してるんだよ」と言われた…',
@@ -2828,7 +2828,7 @@
                 '😒 部下に注意したら、「それ、パワハラですよ」と冷たく返された…',
                 '😒 「運で課長になった人」と、ほかの課長たちに笑われていた…',
                 '😒 「課長のせいで、課のみんなが迷惑してるんです」と、部下に詰め寄られた…'] },
-            { key: 'claim', msg: '📞 お客様からクレームが入り、対応に追われた…', rawLoss: 3, texts: [
+            { key: 'claim', msg: '📞 お客様からクレームが入り、対応に追われた…', rawLoss: 6, texts: [
                 '📞 お客様からクレームが入り、対応に追われた…',
                 '📞 「説明と違う！」と、お客様から長電話のクレーム…',
                 '📞 引き渡し後の不具合で、平日の夜にお客様宅へ呼び出された…',
@@ -2843,16 +2843,16 @@
                 '📞 部下の担当するお客様のクレームで、課長として頭を下げに行った…',
                 '📞 引き渡し後の不具合で、部下と一緒にお客様宅へ駆けつけた…',
                 '📞 課に届いたクレームの報告書を、夜遅くまで書いた…'] },
-            { key: 'dotacan', msg: '🌧 電車遅延と土砂降りでアポがドタキャンされた…', rawLoss: 3, texts: [
+            { key: 'dotacan', msg: '🌧 電車遅延と土砂降りでアポがドタキャンされた…', rawLoss: 6, texts: [
                 '🌧 電車遅延と土砂降りでアポがドタキャンされた…',
                 '🌧 1時間かけて向かったのに、お客様は留守だった…',
                 '🌧 「やっぱり今回は見送ります」と、当日の朝に連絡が来た…'] },
-            { key: 'broken', msg: '💔 契約目前だった案件が壊れてしまった…', rawLoss: 3, texts: [
+            { key: 'broken', msg: '💔 契約目前だった案件が壊れてしまった…', rawLoss: 6, texts: [
                 '💔 契約目前だった案件が壊れてしまった…',
                 '💔 ローン審査が通らず、決まりかけた契約が流れた…',
                 '💔 「親に反対されて…」と、契約の前日に白紙になった…',
                 '💔 他社に、ほんの少しの差で持っていかれた…'] },
-            { key: 'trouble', msg: '📄 契約でトラブルになってしまった…', rawLoss: 3, texts: [
+            { key: 'trouble', msg: '📄 契約でトラブルになってしまった…', rawLoss: 6, texts: [
                 '📄 契約でトラブルになってしまった…',
                 '📄 重要事項説明の書類に不備が見つかり、契約がやり直しになった…',
                 '📄 売主と買主の言い分が食い違い、間に入って右往左往した…'],
@@ -2876,7 +2876,7 @@
         // 課長だけに起きる悪いイベント（ほかの悪い出来事とは別に、毎月 KAIN_TROUBLE_PROB で起きる）
         const KAIN_TROUBLE_PROB = 0.10;
         const KACHO_BAD_EVENTS = [
-            { key: 'kain', msg: '😰 課員がトラブルを起こし、尻ぬぐいに奔走した…', rawLoss: 5 }
+            { key: 'kain', msg: '😰 課員がトラブルを起こし、尻ぬぐいに奔走した…', rawLoss: 8 }
         ];
         // 課長：毎ターン気力+5（翌月初め）・退職確率 -10%（ポイント）
         const KACHO_TURN_GAIN = 5;
@@ -2905,7 +2905,7 @@
         const FIRE_UP_GAIN = 30;             // 奮起
         const TIGHTEN_UNDER_RATE = 0.30;     // 気を引き締めた：ほかの回復のあとの気力が上限（基礎気力）の30%以下のとき
         const TIGHTEN_PROB = 0.30;           //   30%で発動
-        const TIGHTEN_GAIN = 10;             //   気力+10（退職判定のあと）
+        const TIGHTEN_GAIN = 15;             //   気力+15（退職判定のあと）
         const BEGINNER_MONTHS = 6;           // 初心：最初の6ターンは毎ターン気力+5
         const BEGINNER_GAIN = 5;
         const MONTH_TOP10_GAIN = 30;             // 単月の全社トップ10：気力+30
@@ -3220,10 +3220,10 @@
         const PROMO_BLOCKED_BIG_MULT = 3;     // 件数不足で昇格見送りのとき、通期の数字が昇格ラインのこの倍以上なら専用の文
         const PROMO_BLOCKED_BIG_RANK = 10;    // 　　〃　　、全社の通期順位がこの順位以内でも専用の文
         const PROMO_MIN_DEALS = 8;            // 通常の昇格（社員→主任・主任→係長・係長→サブ）：通期契約件数がこの件数以上  // 　　〃　　：通期契約件数がこの件数以上
-        const TERM_START_REGEN_PCT = 35;      // 期始め（新しい6ヶ月の初め）：上限の35%回復（どの期も同じ）
+        const TERM_START_REGEN_PCT = 40;      // 期始め（新しい6ヶ月の初め）：上限の40%回復（どの期も同じ）
         const NATURAL_REGEN_PCT = 5;          // 毎月の自然回復：上限の5%（体育会系は7%）
         const ATHLETIC_NATURAL_REGEN_PCT = 7;
-        const SALES_REGEN_PCT_BY_RANK = [3, 1, 0.5, 0.5, 0.5];   // 計上による回復：その月の計上（万円）の 社員3%・主任1%・係長以上0.5%（例：社員で100万円 → +3）
+        const SALES_REGEN_PCT_BY_RANK = [5, 3, 1, 1, 1];   // 計上による回復：その月の計上（万円）の 社員5%・主任3%・係長以上1%（例：社員で100万円 → +5）
         const OVERFLOW_TO_BASE = 25;          // 月初めの回復で上限からあふれた分が25たまるごとに、基礎気力（上限）+1
         const TEMPERAMENT_PROB = 0.4;         // 個体選別：標準メンタル以上は40%で体育会系、やや繊細以下は40%で研究肌
         const TEMPERAMENT_GROWTH_MULT = { athletic: 0.8, research: 1.4 }; // 成長抽選（確率で起きる基礎気力アップ）の倍率
@@ -6938,7 +6938,7 @@
          */
         const PIPE_SHARE = 0.30;                 // 電話・反響DM・紹介のプラスの成約のうち、見込案件になる割合
         const IKKATSU_PIPE_PROB = 0.07;          // 一括査定が届いたときに、見込案件になる確率（その場で成約する確率とは別）
-        const PIPE_WIN_ENERGY = 10;              // 成約したときの気力の回復（計上による回復とは別）
+        const PIPE_WIN_ENERGY = 15;              // 成約したときの気力の回復（計上による回復とは別）
         const PIPE_LOSS_RATE = 0.01;             // 破談で減る気力 ＝ 見込額（下げる前の額が大きければそちら）の1%
         const PIPE_LOSS_MIN = 1;
         const PIPE_LOSS_MAX = 15;
@@ -7729,7 +7729,7 @@
                 tryTriggerBaseEnergyUp(1, '紹介ルート成約', eventNotes, BASE_UP_REFERRAL_PROB, BASE_UP_REFERRAL_AWAKEN_PROB);
             }
 
-            // 毎月の回復（退職判定のあと）：自然回復（上限の5%、体育会系は7%）＋計上（社員3%・主任1%・係長以上0.5%）
+            // 毎月の回復（退職判定のあと）：自然回復（上限の5%、体育会系は7%）＋計上（社員5%・主任3%・係長以上1%）
             //   この2つは月次レポートには載せない（ゲージだけ動く）。初心（最初の6ターン +5）・課長（+5）はレポートに1行ずつ
             gainEnergyAfterJudge('毎月の回復', calcNaturalRegen() + calcSalesRegen(monthSales));
             if (state.month <= BEGINNER_MONTHS) {
@@ -7944,7 +7944,7 @@
                 lossNote(`😵 気力の限界を越えて働いた…（退職確率 ${formatRetirePct(retireChance)}）`),
                 retiredAtMonthEnd ? lossNote('・・・ 🚪 退職を決めた。') : gainNote(retireSurvivalText(surviveGain))
             ] : [];
-            // 気を引き締めた：退職判定のあと（毎月の回復まで足した）気力が上限の30%以下なら、30%で気力+10（退職した月は起きない）
+            // 気を引き締めた：退職判定のあと（毎月の回復まで足した）気力が上限の30%以下なら、30%で気力+15（退職した月は起きない）
             const energyAfterJudge = Math.min(state.baseEnergy, Math.max(0, energyNet) + surviveGain + regenAfterJudge);
             if (!retiredAtMonthEnd && !hasInfiniteEnergy() && energyAfterJudge <= state.baseEnergy * TIGHTEN_UNDER_RATE && Math.random() < TIGHTEN_PROB) {
                 const tightenText = monthSales >= target
@@ -9571,7 +9571,7 @@
                 return;
             }
 
-            // 期始めの回復：上限（基礎気力）の35%（上限まで）。どの期も同じ
+            // 期始めの回復：上限（基礎気力）の40%（上限まで）。どの期も同じ
             const termStartGain = Math.max(0, Math.min(state.baseEnergy - state.energy, floorEnergy(state.baseEnergy * TERM_START_REGEN_PCT / 100)));
             state.energy += termStartGain;
             const termStartWasted = hasInfiniteEnergy() ? 0 : floorEnergy(state.baseEnergy * TERM_START_REGEN_PCT / 100) - termStartGain;
@@ -11147,7 +11147,7 @@
          */
         const ASSIST_KEY = 'reCareerSim.assist.v1';
         const ASSIST_FLOOR_PCT = 15;           // 安全ライン：基礎気力の15%（未達・0円・悪い出来事のぶんがこれより大きければそちら）
-        const ASSIST_FLOOR_EVENTS = 10;        // 0円（-5）と悪い出来事（最大-5）のぶん
+        const ASSIST_FLOOR_EVENTS = 13;        // 0円（-5）と悪い出来事（最大-8）のぶん
         let assistEnabled = storageGet(ASSIST_KEY) !== 'off';   // 初期はオン（オフにした端末だけオフ）
         function updateAssistButtons() {
             const icon = assistEnabled ? 'ph-bold ph-lightbulb text-amber-400' : 'ph-bold ph-lightbulb text-slate-500';
