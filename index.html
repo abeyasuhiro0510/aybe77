@@ -1433,7 +1433,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.08</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.10</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1827,8 +1827,8 @@
                             <span class="block">・<strong>譲歩する</strong>：見込額が下がり、信頼が上がります。</span>
                             <span class="block">・<strong>信頼を高める</strong>：今月は条件の話をせず、翌月に信頼が大きく上がります。</span>
                             <span class="block">・<strong>契約を詰める</strong>：一発勝負です。決まれば、見込額がそのまま成績になります。信頼が高いほど決まりやすく、断られると破談になります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
-                        <li><strong>強気と譲歩は月5回まで：</strong>1件につき、合わせて5回まで押せます。翌月に持ち越すと、また5回に戻ります。<strong>見込額も信頼も、動く大きさは押すたびに違います</strong>。信頼の動きやすさは、お客様によっても違います。ただし、強気か譲歩を押した月は「信頼を高める」が使えません。</li>
-                        <li><strong>交渉の調子：</strong><strong>今の気力が多いほど、交渉が上手になります。</strong>「会心」が出ると、強気なら見込額が大きく上がって信頼は下がらず、譲歩なら見込額をほとんど下げずに信頼が大きく上がります。気力が少ないと「言葉に詰まる」ことが増えて、その逆になります。今の調子は、見込管理のいちばん上のひと言で分かります。</li>
+                        <li><strong>強気と譲歩は月5回まで：</strong>1件につき、合わせて5回まで押せます。翌月に持ち越すと、また5回に戻ります。<strong>見込額も信頼も、動く大きさは押すたびに違います</strong>。見込額の横に出る<strong>↑や↓の数が多いほど、大きく動いています</strong>。信頼の動きやすさは、お客様によっても違います。ただし、強気か譲歩を押した月は「信頼を高める」が使えません。</li>
+                        <li><strong>交渉の上手さ：</strong><strong>基礎気力（気力の上限）が高いほど、交渉が上手になります。</strong>今の気力が減っていても変わりません。「会心」が出ると、強気なら見込額が大きく上がって信頼は下がらず、譲歩なら見込額をほとんど下げずに信頼が大きく上がります。基礎気力が低いと「言葉に詰まる」ことが増えて、その逆になります。</li>
                         <li><strong>言葉の読み方：</strong>同じ気持ちでも、お客様の言葉には少しゆらぎがあります。1回の言葉で決めつけず、何回かの流れで見て、もう一度押すか、契約を詰めるかを見極めてください。</li>
                         <li><strong>月をまたぐと：</strong>話が流れて、破談になることがあります。信頼が低いほど、また、持ち越すほど流れやすくなります。</li>
                         <li><strong>放っておくと：</strong>今月まだ手を付けていない案件があると、「見込管理」の件数が黄色くなります。何もしないで月をまたぐと、信頼が大きく下がります。</li>
@@ -6967,12 +6967,13 @@
             wordSwing: 8                              // お客様の言葉のゆらぎ（本音の信頼度から±）
         };
         const PIPE_MOVE_MAX = 5;                 // 強気・譲歩を押せる回数（1案件につき、合わせて1ヶ月に。翌月に持ち越すと戻る）
-        // 交渉の調子：今の気力が多いほど「会心」が出やすく、「失言」が出にくい。気力60で会心と失言が同じくらい。間は直線でつなぐ（確率は画面に出さない）
-        const PIPE_SKILL = [                     // [今の気力, 会心の確率, 失言の確率]
-            [0, 0.05, 0.25],
-            [60, 0.12, 0.12],
-            [90, 0.18, 0.08],
-            [120, 0.25, 0.05]
+        // 交渉の上手さ（画面には出さない）：上限気力（基礎気力）が高いほど「会心」が出やすく、「失言」が出にくい。今の気力の残りは関係ない
+        // 上限100（はじめの平均）で会心と失言が同じくらい。180（課長になるころ）で頭打ち。間は直線でつなぐ（確率は画面に出さない）
+        const PIPE_SKILL = [                     // [上限気力, 会心の確率, 失言の確率]
+            [70, 0.05, 0.25],
+            [100, 0.12, 0.12],
+            [140, 0.18, 0.08],
+            [180, 0.25, 0.05]
         ];
         // 会心・失言のときの動き：[見込額の倍率の下限, 上限, 信頼度の動きに掛ける倍率]。ふつうのときは PIPE_STEP のまま
         const PIPE_SKILL_MOVES = {
@@ -6989,13 +6990,6 @@
                 miss: ['💦 足元を見られた…', '💦 弱気が顔に出た…', '💦 下げすぎた…']
             }
         };
-        const PIPE_MOODS = [                     // 今の調子：[この気力から, ひと言, 色]
-            [110, '💡 頭が冴えわたっている。どんな切り返しもできそうだ', 'text-emerald-300'],
-            [80, '😊 調子がいい。言葉がすらすら出てくる', 'text-emerald-300'],
-            [45, '🙂 いつもどおり話せそうだ', 'text-slate-300'],
-            [20, '😓 少し疲れている。言葉に詰まるかもしれない', 'text-amber-300'],
-            [-Infinity, '😵 疲れ切っていて、言葉が出てこない…', 'text-rose-300']
-        ];
         const PIPE_MULT_MIN = 0.25;
         const PIPE_BOOST_TRUST = 20;             // 信頼を高める：翌月に上がる信頼度
         const PIPE_OUTFLOW_DIV = 2.5;            // 月をまたぐときに話が流れる確率（%）＝（100 − 信頼度）÷ 2.5
@@ -7114,9 +7108,9 @@
             return 'none';
         }
         function rollDropBase() { return randInt(PIPE_STEP.dropMin, PIPE_STEP.dropMax); }
-        // 今の気力での [会心の確率, 失言の確率]
-        function getPipeSkillOdds(energy = state.energy) {
-            const T = PIPE_SKILL, e = clamp(energy, T[0][0], T[T.length - 1][0]);
+        // 上限気力での [会心の確率, 失言の確率]
+        function getPipeSkillOdds(base = state.baseEnergy) {
+            const T = PIPE_SKILL, e = clamp(base, T[0][0], T[T.length - 1][0]);
             const i = Math.max(1, T.findIndex(row => e <= row[0])), [a, b] = [T[i - 1], T[i]], r = (e - a[0]) / (b[0] - a[0]);
             return [a[1] + (b[1] - a[1]) * r, a[2] + (b[2] - a[2]) * r];
         }
@@ -7125,7 +7119,6 @@
             const [crit, miss] = getPipeSkillOdds(), r = Math.random();
             return r < crit ? 'crit' : r < crit + miss ? 'miss' : '';
         }
-        function getPipeMood() { return PIPE_MOODS.find(m => state.energy >= m[0]); }
         // 強気・譲歩を1回押したときの、信頼度の動き（強気はマイナスかゼロ、譲歩はプラスかゼロ）
         function rollTrustMove(item, act, skill = '') {
             const size = Math.max(0, item.dropBase - (act === 'push' ? 0 : PIPE_STEP.yieldLess) + randInt(-PIPE_STEP.swing, PIPE_STEP.swing));
@@ -7188,11 +7181,10 @@
         const getYieldedMult = (item, step) => Math.max(PIPE_MULT_MIN, tidyStep(item.profitMult - step));
         const getMultSteps = (act, skill = '') => skill ? PIPE_SKILL_MOVES[act][skill].slice(0, 2) : [PIPE_STEP[act + 'MultMin'], PIPE_STEP[act + 'MultMax']];
         const rollMultStep = (act, skill = '') => randInt(...getMultSteps(act, skill).map(v => Math.round(v * 100))) / 100;
-        // 1回押したときに動く見込額の幅（万円。小さいほう・大きいほう。会心・失言のときも、この中に入る）
-        function getMoveRange(item, act) {
-            const next = act === 'push' ? getPushedMult : getYieldedMult, now = getPipelineAmount(item);
-            const steps = ['', 'crit', 'miss'].flatMap(k => getMultSteps(act, k));
-            return [Math.min(...steps), Math.max(...steps)].map(v => Math.abs(getPipelineAmount(item, next(item, v)) - now));
+        // 直前の1回で動いた見込額を、矢印の数で表す（数値は出さない）：最初の見込額の10%までは1つ、20%未満は2つ、それ以上は3つ
+        function getPipeArrows(item) {
+            const step = item.lastStep ?? Math.round((item.lastDelta || 0) / item.baseAmount * 100), size = Math.abs(step);   // lastStep がない版のセーブは、金額から計算する
+            return size === 0 ? '' : (step > 0 ? '↑' : '↓').repeat(size <= 10 ? 1 : size < 20 ? 2 : 3);
         }
         function getPipelineAmount(item, mult = item.profitMult) {
             return Math.max(1, Math.round(item.baseAmount * mult));
@@ -7294,7 +7286,7 @@
                 else if (!item.actedThisMonth) item.trust = Math.max(1, item.trust - PIPE_NEGLECT_TRUST);
                 item.actedThisMonth = item.movedThisMonth = item.boostReserved = false;
                 item.moveCount = 0;
-                item.lastDelta = 0;
+                item.lastDelta = item.lastStep = 0;
                 item.lastSkill = item.skillText = '';
                 refreshPipelineComment(item);
             }
@@ -7371,7 +7363,7 @@
             if (act === 'boost') { item.boostReserved = true; return null; }
             item.movedThisMonth = true;
             item.moveCount = (item.moveCount || 0) + 1;
-            const before = getPipelineAmount(item), skill = rollPipeSkill(), step = rollMultStep(act, skill);
+            const before = getPipelineAmount(item), multBefore = item.profitMult, skill = rollPipeSkill(), step = rollMultStep(act, skill);
             if (act === 'push') {
                 item.profitMult = getPushedMult(item, step);
                 item.trust = Math.min(PIPE_TRUST_MAX, tidyStep(item.trust + rollTrustMove(item, act, skill)));
@@ -7380,7 +7372,8 @@
                 item.profitMult = getYieldedMult(item, step);
                 item.trust = Math.min(PIPE_TRUST_MAX, tidyStep(item.trust + rollTrustMove(item, act, skill)));
             }
-            item.lastDelta = getPipelineAmount(item) - before;   // いま動いた見込額（カードに出す）
+            item.lastDelta = getPipelineAmount(item) - before;   // いま動いた見込額
+            item.lastStep = Math.round((item.profitMult - multBefore) * 100);   // 同じく倍率（%）。カードには矢印の数で出す
             item.lastSkill = skill;
             item.skillText = skill ? pickVariedText(`pipeSkill_${act}_${skill}`, PIPE_SKILL_TEXTS[act][skill]) : '';
             refreshPipelineComment(item);
@@ -10984,7 +10977,7 @@
             upgradePipeline(item);
             const open = isPipelineOpen(item);
             const loss = calcPipelineLoss(item);
-            const move = act => { const [a, b] = getMoveRange(item, act), n = v => v.toLocaleString(); return `<span class="inline-block">${act === 'push' ? '+' : '-'}${a === b ? n(a) : `${n(a)}〜${n(b)}`}万</span> <span class="inline-block">信頼${act === 'push' ? '↓' : '↑'}</span>`; };
+            const move = act => act === 'push' ? '<span class="inline-block">見込額↑↑</span> <span class="inline-block">信頼↓</span>' : '<span class="inline-block">見込額↓↓</span> <span class="inline-block">信頼↑</span>';
             const btn = (act, icon, label, sub, cls) => `<button type="button" data-pipe-action="${act}" data-pipe-id="${item.id}" ${canPlayPipeline(item, act) ? '' : 'disabled '}class="pipe-btn min-w-0 px-1.5 py-1 rounded-xl font-extrabold transition flex items-center justify-center gap-1.5 ${cls}"><span class="text-lg leading-none max-[359px]:hidden lg:hidden xl:inline">${icon}</span><span class="min-w-0 text-left"><span class="block text-[13px] leading-tight whitespace-nowrap">${label}</span><span class="block font-num text-[10px] leading-tight font-bold opacity-85 mt-0.5">${sub}</span></span></button>`;
             const left = getPipelineMovesLeft(item), spent = left === 0 ? '今月はここまで' : '';
             const buttons = `<div class="h-[16px] flex items-center justify-between gap-2 whitespace-nowrap"><span data-pipe-skill class="pipe-skill text-[13px] leading-none font-black ${item.lastSkill === 'crit' ? 'text-emerald-300' : 'text-rose-300'}">${item.skillText || ''}</span><span data-pipe-moves class="text-[11px] leading-none font-bold ${left === 0 ? 'text-rose-300' : 'text-slate-400'}">${left === 0 && item.skillText ? '' : '強気・譲歩　'}${left === 0 ? '今月はここまで' : `あと<strong class="font-num text-[13px] font-black text-slate-200 mx-0.5">${left}</strong>回`}</span></div>
@@ -11006,7 +10999,7 @@
                         <span class="shrink-0 whitespace-nowrap font-num text-[11px] font-bold px-2 py-0.5 rounded border bg-slate-800 text-slate-300 border-slate-600">${item.carryCount === 0 ? '新しい案件' : `持ち越し${item.carryCount}ヶ月`}</span>
                     </div>
                     <div class="flex flex-wrap items-end justify-between gap-x-2 gap-y-1 font-num">
-                        <div class="leading-none"><span class="block text-[10px] font-bold text-slate-400 mb-1">見込額</span><strong class="text-2xl font-black text-amber-300">${getPipelineAmount(item).toLocaleString()}</strong><span class="text-xs font-bold text-amber-300">万円</span><span class="text-[11px] font-bold text-slate-400">（${item.profitMult.toFixed(2)}倍）</span>${item.lastDelta ? `<span data-pipe-delta class="ml-1.5 text-xs font-black ${item.lastDelta > 0 ? 'text-emerald-300' : 'text-rose-300'}">${item.lastDelta > 0 ? '+' : ''}${item.lastDelta.toLocaleString()}万</span>` : ''}</div>
+                        <div class="leading-none"><span class="block text-[10px] font-bold text-slate-400 mb-1">見込額</span><strong class="text-2xl font-black text-amber-300">${getPipelineAmount(item).toLocaleString()}</strong><span class="text-xs font-bold text-amber-300">万円</span><span class="text-[11px] font-bold text-slate-400">（${item.profitMult.toFixed(2)}倍）</span>${getPipeArrows(item) ? `<span data-pipe-delta class="ml-1.5 text-base leading-none font-black ${item.lastDelta > 0 ? 'text-emerald-300' : 'text-rose-300'}" aria-label="${item.lastDelta > 0 ? '見込額が上がった' : '見込額が下がった'}">${getPipeArrows(item)}</span>` : ''}</div>
                         <span class="ml-auto text-[11px] font-bold text-rose-300 whitespace-nowrap">破談時 気力${loss > 0 ? `-${loss}` : '±0'}</span>
                     </div>
                     <div class="pipe-talk px-3 py-2 rounded-xl"><p data-pipe-comment class="text-[13px] leading-snug font-bold text-slate-100">${item.commentText}</p>${item.prevComment ? `<p data-pipe-prev class="mt-1.5 pt-1.5 border-t border-dashed border-slate-600 text-[11px] leading-snug text-slate-400">前の様子：${item.prevComment}</p>` : ''}</div>
@@ -11055,7 +11048,7 @@
             bubble.classList.toggle('pipe-todo', todo > 0);
             document.getElementById('pipelineListContainer').innerHTML = items.length === 0
                 ? `<div class="p-5 rounded-xl bg-slate-950/70 border border-dashed border-slate-800 text-center text-xs leading-relaxed text-slate-400">いま交渉中の見込案件はありません。<br>電話・反響DM・紹介ルート・一括査定の話が、ときどき見込案件になります。</div>`
-                : (actionable > 0 ? `<div id="pipeMood" class="px-3 py-2 rounded-xl border border-slate-700 bg-slate-950/70 text-xs leading-snug font-bold ${getPipeMood()[2]}">${getPipeMood()[1]}</div>` : '') + items.map(renderPipelineCard).join('');
+                : items.map(renderPipelineCard).join('');
         }
 
         function renderRoutesUI() {
