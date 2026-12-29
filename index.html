@@ -675,8 +675,14 @@
         #introNarration .intro-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 72px 24px; overflow-y: auto; }
         #introLines { width: 100%; max-width: 30rem; font-size: 15px; line-height: 1.95; letter-spacing: .02em; color: #fff; }
         @media (min-width: 640px) { #introLines { font-size: 18px; } }
+        #introLines .intro-scene { display: none; transition: opacity .5s ease; }
+        #introLines .intro-scene.is-current { display: block; }
+        #introLines .intro-scene.is-leaving { opacity: 0; }
         #introLines .intro-para + .intro-para { margin-top: 1.6em; }
-        #introLines .intro-line { opacity: 0; transform: translateY(8px); filter: blur(3px); transition: opacity 1.1s ease, transform 1.1s ease, filter 1.1s ease; }
+        #introLines .intro-src { display: block; font-size: .75em; line-height: 1.6; color: #94a3b8; }
+        #introLines .intro-dream { font-size: 1.35em; font-weight: 800; color: #fbbf24; }
+        #introLines .intro-dim { font-size: .87em; color: #94a3b8; }
+        #introLines .intro-line { opacity: 0; transform: translateY(8px); filter: blur(3px); transition: opacity .9s ease, transform .9s ease, filter .9s ease; }
         #introLines .intro-line.is-shown { opacity: 1; transform: none; filter: none; }
         #introLines .intro-line.is-instant { transition: none; }
         #introLines .intro-goal { font-weight: 800; color: #38bdf8; }
@@ -1464,7 +1470,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.22</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.23</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -2004,7 +2010,7 @@
     </div>
 
     <!-- チュートリアル（実際の画面を順に光らせて説明する） -->
-    <!-- 開始時のナレーション（黒背景・白文字で1行ずつフェードイン。右上でスキップ、画面タップでその行の演出を飛ばす） -->
+    <!-- 開始時のナレーション（黒背景・白文字で場面ごとに1行ずつフェードイン。右上でスキップ、画面タップでその行の演出を飛ばす） -->
     <div id="introNarration" role="dialog" aria-modal="true" aria-label="オープニング">
         <button id="btnIntroSkip" type="button">スキップ<i class="ph-bold ph-fast-forward"></i></button>
         <div class="intro-stage"><div id="introLines"></div></div>
@@ -12748,21 +12754,36 @@
 
         /**
          * ============================================================================
-         * 開始時のナレーション（黒背景・白文字で1行ずつフェードイン）
+         * 開始時のナレーション（黒背景・白文字で、場面ごとに1行ずつフェードイン）
          * 右上の「スキップ」で全部飛ばす。画面タップで、表示中の行の演出を飛ばす（待ち時間も飛ばして次の行へ）
          * ============================================================================
          */
-        const getIntroParagraphs = () => [
+        // 場面 → 段落 → 行。場面が変わるときは、前の文を消してから次を出す。src は行の上に小さく出す「どこで見聞きした言葉か」
+        // 求人の言葉は、別々の場所から1つずつ出す。「電話で成り上がれる」は誰も言っておらず、つなげたのは本人（ここが、このゲームの出発点）
+        const getIntroScenes = () => [
             // 「｜」は折り返してよい位置（言葉の途中では改行しない）
-            [{ text: 'あなたは｜不動産の営業部に｜配属されて｜早3ヶ月、' }, { text: '何とか電話で｜初級社員から｜社員に昇格しました。' }],
-            [{ text: '「会社の名簿を使って、｜電話一本で成り上がれ」' }, { text: '上司も先輩も、｜口をそろえて｜そう言います。' }],
-            [{ text: `${getGoalYears()}年以内に｜「課長」昇格を｜目指してください。`, cls: 'intro-goal' }, { text: '※月末に気力が｜マイナスになると、｜退職してしまう｜ことがあります。', cls: 'intro-note' }]
+            [   // 入社前
+                [{ src: '採用サイト', text: '「未経験から、｜年収1,000万円」' }],
+                [{ src: 'その横の写真', text: 'ヘッドセットをつけた先輩が、｜笑っている。' }],
+                [{ src: '社員インタビュー', text: '「学歴も経験も｜関係ありません。｜最短2年で課長です」' }],
+                [{ text: '電話で、｜成り上がれる。', cls: 'intro-dream' }, { text: 'あなたは｜そう思って、｜入社しました。' }, { text: '誰も、そうは｜言っていませんでした。', cls: 'intro-dim' }]
+            ],
+            [   // 配属初日
+                [{ src: '配属初日・上司', text: '「うちには、｜ITを活用した｜独自の｜データベースがある。｜業界一の名簿だ。｜活用して、｜数字を作れ」' }],
+                [{ text: '開いてみると、｜何年も使い回された、｜大量の名簿でした。' }, { text: '1件目の電話で、｜「また、おたくですか」と｜言われました。' }]
+            ],
+            [   // いま
+                [{ text: `それでも｜何とか電話で｜数字を作り、｜${FIRST_TERM_ELAPSED}ヶ月で｜初級社員から｜社員に昇格しました。` }],
+                [{ text: `${getGoalYears()}年以内に｜「課長」昇格を｜目指してください。`, cls: 'intro-goal' }, { text: '※月末に気力が｜マイナスになると、｜退職してしまう｜ことがあります。', cls: 'intro-note' }]
+            ]
         ];
         const INTRO_START_DELAY_MS = 600;   // 黒い画面になってから1行目が出始めるまで
-        const INTRO_FADE_MS = 1100;         // 1行がフェードインする時間（CSSの transition と同じ）
+        const INTRO_FADE_MS = 900;          // 1行がフェードインする時間（CSSの transition と同じ）
         const INTRO_HOLD_BASE_MS = 350;     // 1行が出きってから次の行までの待ち（＋文字数に応じて少し長く）
         const INTRO_HOLD_PER_CHAR_MS = 28;
-        const INTRO_PARA_GAP_MS = 450;      // 段落の切れ目では少し長く待つ
+        const INTRO_PARA_GAP_MS = 350;      // 段落の切れ目では少し長く待つ
+        const INTRO_SCENE_GAP_MS = 1200;    // 場面の最後の行は、消える前に長めに見せる
+        const INTRO_SCENE_FADE_MS = 500;    // 場面が消える時間（CSSの transition と同じ）
         const INTRO_TAP_NEXT_MS = 250;      // タップで行の演出を飛ばしたあと、次の行が出始めるまで
         let intro = null;
 
@@ -12774,19 +12795,23 @@
             const box = document.getElementById('introLines');
             box.innerHTML = '';
             const lines = [];
-            const INTRO_PARAGRAPHS = getIntroParagraphs();
-            INTRO_PARAGRAPHS.forEach((para, pi) => {
-                const pEl = document.createElement('div');
-                pEl.className = 'intro-para';
-                para.forEach((ln, li) => {
-                    const el = document.createElement('p');
-                    el.className = `intro-line ${ln.cls || ''}`;
-                    el.innerHTML = ln.text.split('｜').map(t => `<span class="intro-chunk">${t}</span>`).join('');
-                    el.dataset.paraEnd = (li === para.length - 1 && pi < INTRO_PARAGRAPHS.length - 1) ? '1' : '';
-                    pEl.appendChild(el);
-                    lines.push(el);
+            getIntroScenes().forEach((scene, si) => {
+                const sEl = document.createElement('div');
+                sEl.className = `intro-scene ${si === 0 ? 'is-current' : ''}`;
+                scene.forEach((para, pi) => {
+                    const pEl = document.createElement('div');
+                    pEl.className = 'intro-para';
+                    para.forEach((ln, li) => {
+                        const el = document.createElement('p');
+                        el.className = `intro-line ${ln.cls || ''}`;
+                        el.innerHTML = (ln.src ? `<span class="intro-src">${ln.src}</span>` : '') + ln.text.split('｜').map(t => `<span class="intro-chunk">${t}</span>`).join('');
+                        el.dataset.end = li < para.length - 1 ? '' : pi < scene.length - 1 ? 'para' : 'scene';
+                        pEl.appendChild(el);
+                        lines.push(el);
+                    });
+                    sEl.appendChild(pEl);
                 });
-                box.appendChild(pEl);
+                box.appendChild(sEl);
             });
             root.classList.remove('is-ready', 'is-closing');
             root.classList.add('is-open');
@@ -12795,7 +12820,7 @@
             try { document.getElementById('btnIntroSkip').focus({ preventScroll: true }); } catch (e) { /* 何もしない */ }
         }
         function introHoldMs(el) {
-            return INTRO_HOLD_BASE_MS + el.textContent.length * INTRO_HOLD_PER_CHAR_MS + (el.dataset.paraEnd ? INTRO_PARA_GAP_MS : 0);
+            return INTRO_HOLD_BASE_MS + el.textContent.length * INTRO_HOLD_PER_CHAR_MS + ({ para: INTRO_PARA_GAP_MS, scene: INTRO_SCENE_GAP_MS }[el.dataset.end] || 0);
         }
         function introNextLine() {
             if (!intro || intro.closing) return;
@@ -12806,8 +12831,23 @@
                 document.getElementById('introNarration').classList.add('is-ready');
                 return;
             }
+            const from = intro.lines[intro.idx - 1]?.closest('.intro-scene'), to = intro.lines[intro.idx].closest('.intro-scene');
+            if (!from || from === to) { introShowLine(); return; }
+            // 場面が変わる：前の文を消してから、次の場面の1行目を出す
+            intro.phase = 'turn';
+            from.classList.add('is-leaving');
+            intro.timer = setTimeout(() => {
+                from.classList.remove('is-current');
+                to.classList.add('is-current');
+                document.querySelector('#introNarration .intro-stage').scrollTop = 0;
+                introShowLine();
+            }, INTRO_SCENE_FADE_MS);
+        }
+        function introShowLine() {
             const el = intro.lines[intro.idx];
+            void el.offsetWidth;
             el.classList.add('is-shown');
+            el.scrollIntoView({ block: 'nearest' });
             intro.phase = 'fading';
             intro.timer = setTimeout(() => {
                 if (!intro) return;
@@ -12818,6 +12858,7 @@
         function introTap() {
             if (!intro || intro.closing) return;
             if (intro.phase === 'ready') { closeIntroNarration(); return; }
+            if (intro.phase === 'turn') return;
             if (intro.phase === 'fading') {
                 // 表示中の行をすぐに出しきって、少しだけ間をおいて次の行へ
                 const el = intro.lines[intro.idx];
