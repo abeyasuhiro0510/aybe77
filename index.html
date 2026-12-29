@@ -496,7 +496,13 @@
         .pipe-todo { color: #451a03 !important; background: #fbbf24 !important; border-color: #f59e0b !important; }
         .pipe-btn { min-height: 50px; border-width: 2px; }
         .pipe-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        /* 信頼を高める＝青、契約を詰める＝赤（サンライズは朱赤） */
+        /* 他社の動き（4段） */
+        .pipe-bars { display: inline-flex; gap: 3px; }
+        .pipe-bars i { width: 16px; height: 7px; border-radius: 2px; background: rgb(var(--c-slate-700)); }
+        .pipe-bars i.on { background: currentColor; }
+        .pipe-rival-moved { animation: pipeRivalMove 0.5s ease-out; }
+        @keyframes pipeRivalMove { 20%, 60% { transform: translateX(4px); } 40%, 80% { transform: translateX(-3px); } }
+        /* 信頼を高める・平静を装う＝青、契約を詰める＝赤（サンライズは朱赤） */
         .pipe-tone-boost { --pt: var(--c-blue-300); --pb: var(--c-blue-500); }
         .pipe-tone-close { --pt: var(--c-red-300); --pb: var(--c-red-500); }
         :root[data-palette="sunrise"] .pipe-tone-close { --pt: var(--c-sky-300); --pb: var(--c-sky-500); }
@@ -517,7 +523,22 @@
         /* 契約を詰めた結果：順番に出す */
         #modalPipeResult .duel-step { animation: pipeReply 0.45s ease-out var(--d, 0s) backwards; }
         #modalPipeResult button { animation: choiceTapGuard var(--d, 0s) linear 1; }
-        @media (prefers-reduced-motion: reduce) { .pipe-acted .pipe-talk, .pipe-acted .pipe-skill, #modalPipeResult .duel-step, .fx-gain, .fx-loss { animation: none; } }
+        /* 結果が出るまでは、枠の大きさで先に分からないように、続きを入れておかない */
+        #modalPipeResult #pipeResultBox { min-height: 230px; }
+        #modalPipeResult:not(.is-open) .pipe-late, #modalPipeResult:not(.is-jackpot) .pipe-jack { display: none; }
+        /* 画面を押すと、残りをすぐに出す */
+        #modalPipeResult.is-skipped .duel-step { animation-delay: 0s; animation-duration: 0.15s; }
+        #modalPipeResult.is-skipped button { animation: choiceTapGuard 0.4s linear 1; }
+        #modalPipeResult .pipe-wait { animation: pipePulse 0.75s ease-in-out infinite; }
+        #modalPipeResult.is-open .pipe-wait { animation: none; opacity: 0.55; }
+        @keyframes pipePulse { 50% { opacity: 0.45; transform: scale(0.97); } }
+        /* 勝負がついた瞬間：決まれば弾み、破談なら揺れる */
+        #modalPipeResult.is-open .pipe-hit.is-win { animation: pipeWinPop 0.55s cubic-bezier(.2,1.6,.4,1); }
+        #modalPipeResult.is-open .pipe-hit.is-lose { animation: pipeLoseShake 0.45s linear; }
+        @keyframes pipeWinPop { from { transform: scale(0.4); } }
+        @keyframes pipeLoseShake { 15%, 55% { transform: translateX(-7px); } 35%, 75% { transform: translateX(7px); } }
+        #modalPipeResult.is-jackpot #pipeResultBox { border-color: rgb(var(--c-amber-400)); box-shadow: 0 0 0 3px rgb(var(--c-amber-400) / 0.5), 0 0 48px 8px rgb(var(--c-amber-400) / 0.45); }
+        @media (prefers-reduced-motion: reduce) { .pipe-acted .pipe-talk, .pipe-acted .pipe-skill, .pipe-rival-moved, #modalPipeResult .duel-step, #modalPipeResult .pipe-hit, .fx-gain, .fx-loss { animation: none; } }
         /* スマホの「紹介ルート」の吹き出し：親密度が低いルートがあるときは赤 */
         #mRouteCountBubble.route-bubble-low { color: rgb(var(--c-rose-400)); border-color: rgb(var(--c-rose-500) / 0.6); }
         /* 戦術プリセット：今のプランと同じボタンを目立たせる */
@@ -1433,7 +1454,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.17</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.18</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1822,18 +1843,23 @@
                     <div class="px-3 pb-3">
                     <ul class="list-disc list-inside space-y-1">
                         <li><strong>見込案件とは：</strong>電話・反響DM・紹介ルート・一括査定の話の一部は、その場では決まらず<strong>見込案件</strong>になり、翌月から交渉できます（紹介ルートからは、まれです）。交渉そのものに気力は使いません。</li>
-                        <li><strong>お客様の本気度：</strong>数字では見えません。<strong>お客様の言葉と、その変わり方</strong>から読んでください。中には、本音とちがうことを言うお客様もいます。</li>
-                        <li><strong>できることは4つ：</strong>
-                            <span class="block mt-1">・<strong>強気に出る</strong>：見込額が大きく上がり、信頼が下がります。信頼がなくなると、その場で破談になります。</span>
-                            <span class="block">・<strong>譲歩する</strong>：見込額が下がり、信頼が上がります。</span>
-                            <span class="block">・<strong>信頼を高める</strong>：今月は条件の話をせず、翌月に信頼が大きく上がります。</span>
-                            <span class="block">・<strong>契約を詰める</strong>：一発勝負です。決まれば、見込額がそのまま成績になります。信頼が高いほど決まりやすく、断られると破談になります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
-                        <li><strong>強気と譲歩は月5回まで：</strong>1件につき、合わせて5回まで押せます。翌月に持ち越すと、また5回に戻ります。<strong>見込額も信頼も、動く大きさは押すたびに違います</strong>。信頼の動きやすさは、お客様によっても違います。ただし、強気か譲歩を押した月は「信頼を高める」が使えません。</li>
-                        <li><strong>交渉の上手さ：</strong><strong>基礎気力（気力の上限）が高いほど、交渉が上手になります。</strong>今の気力が減っていても変わりません。「会心」が出ると、強気なら見込額が大きく上がって信頼は下がらず、譲歩なら見込額をほとんど下げずに信頼が大きく上がります。基礎気力が低いと「言葉に詰まる」ことが増えて、その逆になります。</li>
-                        <li><strong>言葉の読み方：</strong>同じ気持ちでも、お客様の言葉には少しゆらぎがあります。1回の言葉で決めつけず、何回かの流れで見て、もう一度押すか、契約を詰めるかを見極めてください。</li>
+                        <li><strong>案件は2種類：</strong>
+                            <span class="block mt-1">・<strong>🔥 熱い案件</strong>：早い者勝ちです。最初の月、お客様がまだ何も比べていないうちが、いちばん決まりやすくなります。月をまたぐと、3件に2件は他社に取られます。<strong>見込額が大きい話ほど、熱い案件になりやすく</strong>、他社も先に動いています。</span>
+                            <span class="block">・<strong>🌱 じっくり案件</strong>：他社の動きが遅く、月をまたいで信頼を築けます。待っている間に、急に熱くなることもあります。</span></li>
+                        <li><strong>お客様の本気度：</strong>数字では見えません。<strong>お客様の言葉と、その変わり方</strong>から読んでください。同じ気持ちでも言葉には少しゆらぎがあり、中には、本音とちがうことを言うお客様もいます。</li>
+                        <li><strong>他社の動き：</strong>「動きなし」から「契約寸前」までの4段階です。<strong>「もう一押し」や「平静を装う」で1手使うたびに、他社に取られることがあり</strong>、他社の動きも進みます。動きが進んでいるほど、また、お客様の信頼が低いほど、取られやすくなります。</li>
+                        <li><strong>できること：</strong>
+                            <span class="block mt-1">・<strong>もう一押し</strong>：見込額が大きく上がり、信頼が下がります。何度でも押せますが、信頼がなくなると、その場で破談になります。</span>
+                            <span class="block">・<strong>平静を装う</strong>（熱い案件だけ）：焦りを隠して、信頼を上げます。警戒しているお客様ほど効き、もう乗り気のお客様にはほとんど効きません。繰り返すほど効かなくなります。</span>
+                            <span class="block">・<strong>信頼を高める</strong>（じっくり案件だけ）：今月は条件の話をせず、翌月に信頼が大きく上がります。もう一押しした月は使えません。</span>
+                            <span class="block">・<strong>下げて即決</strong>：見込額を3割下げて、その場で契約書を出します。「契約を詰める」よりも決まりやすくなります。</span>
+                            <span class="block">・<strong>契約を詰める</strong>：一発勝負です。信頼が高いほど決まりやすく、断られると破談になります。まれに、<strong>話が2倍や3倍に大きくなる</strong>ことがあります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
+                        <li><strong>答え合わせ：</strong>決まる確率は、勝負がついたあとに分かります。言葉の読み方を覚える手がかりにしてください。</li>
+                        <li><strong>交渉の上手さ：</strong><strong>基礎気力（気力の上限）が高いほど、交渉が上手になります。</strong>今の気力が減っていても変わりません。「会心」が出ると、もう一押しなら信頼を下げずに見込額が跳ね上がり、平静を装うなら信頼が大きく上がります。基礎気力が低いと「言葉に詰まる」ことが増えて、その逆になります。</li>
+                        <li><strong>期末の焦り：</strong>期の最後の2ヶ月に通期目標へ届いていないと、焦りが顔に出て、失言が増えます。</li>
                         <li><strong>月をまたぐと：</strong>話が流れて、破談になることがあります。信頼が低いほど、また、持ち越すほど流れやすくなります。</li>
                         <li><strong>放っておくと：</strong>今月まだ手を付けていない案件があると、「見込管理」の件数が黄色くなります。何もしないで月をまたぐと、信頼が大きく下がります。</li>
-                        <li><strong>成約すると：</strong><strong>その場で通期の数字に入り、気力も回復します</strong>。ただし、<strong>100万円未満の小さな契約では、気力は回復しません</strong>（利益が少ないのに、事務作業に追われるため）。内容は、その月のレポートにまとめて出ます。絶好調などのコンディションと期の方針は、<strong>見込案件になった月のもの</strong>が、はじめから見込額に入っています。紹介ルートからの案件なら、そのルートの取引と親密度にも入ります。</li>
+                        <li><strong>成約すると：</strong><strong>その場で通期の数字に入り、気力も回復します</strong>。ただし、<strong>100万円未満の小さな契約では、気力は回復しません</strong>（利益が少ないのに、事務作業に追われるため）。内容は、その月のレポートにまとめて出ます。絶好調などのコンディションと期の方針は、<strong>見込案件になった月のもの</strong>が、はじめから見込額に入っています。紹介ルートからの案件なら、そのルートの取引と親密度にも入ります。熱い案件を決めると、契約のあとで信頼が生まれ、新しい紹介ルートにつながることもあります。</li>
                         <li><strong>破談になると：</strong>見込額が大きいほど、気力が減ります。紹介ルートからの案件は、親密度も少し下がります。気力がマイナスになっても、退職の抽選はその月の営業を実行したあとです。</li>
                         <li><strong>その場で決まる契約：</strong>赤字の案件、紹介ルートの連続成約の2件目から、超絶ビッグディールの期の成約、ゲームの最後の月の成約は、見込案件になりません。最後の月に残った見込案件は、気力を減らさずに終わります。</li>
                     </ul>
@@ -3156,6 +3182,18 @@
         function sfxWarning() {
             playTone(240, 0.12, 'sawtooth', 0.05, 0);
             playTone(185, 0.18, 'sawtooth', 0.05, 0.11);
+        }
+
+        // 他社の足音
+        function sfxFootstep() {
+            playTone(196, 0.07, 'triangle', 0.06, 0);
+            playTone(165, 0.09, 'triangle', 0.06, 0.16);
+        }
+
+        // 結果を待つ間の鼓動
+        function sfxHeartbeat() {
+            playTone(110, 0.09, 'triangle', 0.09, 0);
+            playTone(92, 0.12, 'triangle', 0.07, 0.15);
         }
 
         function sfxRoute() {
@@ -7023,9 +7061,11 @@
         /**
          * ============================================================================
          * 見込管理（見込案件の交渉）
-         *   成約の一部は、その場で決まらず「見込案件」になる。お客様の言葉から本気度を読み、
-         *   強気に出る・譲歩する・信頼を高める・契約を詰める の4つで交渉する
-         *   信頼度・本音とちがうことを言うお客様かどうかは、画面に出さない
+         *   成約の一部は、その場で決まらず「見込案件」になる。案件は2種類あり、カードに出す
+         *     熱い案件：今すぐ詰めないと、他社に取られる。もう一押し／平静を装う／下げて即決／契約を詰める
+         *     じっくり案件：ゆっくり信頼を築ける。もう一押し／信頼を高める／下げて即決／契約を詰める
+         *   1手ごとに他社も動く（取られることがある）。「まだ押すか、もう詰めるか」を、お客様の言葉と他社の動きから決める
+         *   信頼度・本音とちがうことを言うお客様かどうかは、画面に出さない。決まる確率は、勝負がついたあとにだけ見せる
          * ============================================================================
          */
         const PIPE_SHARE = { phone: 0.30, dm: 0.30, referral: 0.05 };   // プラスの成約のうち、見込案件になる割合（電話・反響DM・紹介ルート）
@@ -7045,18 +7085,38 @@
             [0.15, 15, 25]                       // 難航薄望
         ];
         const PIPE_TRUST_IKKATSU = -30;          // 一括査定の案件
-        // 強気・譲歩の1回分。見込額も信頼度も、押すたびに動く大きさが変わる
+        // 熱い案件になる割合：[見込額がこの金額（万円）未満, 割合]。大きい話ほど、他社も放っておかない
+        const PIPE_HOT_PROB = [[100, 0.35], [200, 0.50], [400, 0.65], [Infinity, 0.80]];
+        const PIPE_HOT_IKKATSU = 0.80;           // 一括査定は、はじめから何社も声をかけられている
+        const PIPE_HOT_TRUST = -5;               // 熱い案件は、まだ関係が浅い
+        const PIPE_HOT_FIRST = 5;                // 熱い案件を、何もせずに最初の月に詰めたときの上乗せ（お客様が、まだ何も比べていないうち）
+        // 他社の動き（0〜3。画面に出す）：1手ごとに、この確率で他社に取られる。信頼度が低いほど取られやすい
+        const PIPE_RIVALS = [
+            { label: '動きなし', risk: 0.03, cls: 'text-slate-300' },
+            { label: '動き始めた', risk: 0.08, cls: 'text-amber-300' },
+            { label: '競り合っている', risk: 0.18, cls: 'text-orange-300' },
+            { label: '契約寸前', risk: 0.42, cls: 'text-rose-300' }
+        ];
+        const PIPE_RIVAL_TRUST = 0.01;           //   信頼度が50から1離れるごとに、取られる確率が1%ぶん変わる
+        const PIPE_RIVAL_STEP = { hot: 0.75, slow: 0.30 };   // 1手ごとに、他社の動きが1つ進む確率
+        const PIPE_RIVAL_BIG = 400;              // 見込額がこの金額（万円）以上の熱い案件は、はじめから他社が動いている
+        // 1手分。見込額も信頼度も、押すたびに動く大きさが変わる
         // 信頼度は、案件ごとに決まった下がりやすさ（dropBase）に、押すたびの揺れを足す。下がりやすさは信頼度とは関係なく決まり、画面には出さない
-        // 強気と譲歩を合わせた回数には、月ごとの上限がある（PIPE_MOVE_MAX）
-        const PIPE_STEP = {
-            pushMultMin: 0.15, pushMultMax: 0.45,     // 強気に出る：上がる見込額の倍率（平均 +0.30倍。破談の怖さと、成約の気力回復を逃すぶんを埋める大きさ）
-            yieldMultMin: 0.05, yieldMultMax: 0.25,   // 譲歩する：下がる見込額の倍率（平均 -0.15倍）
-            dropMin: 0, dropMax: 12,                  // 案件ごとの下がりやすさ（この中から1つ。平均6）
-            swing: 5,                                 // 押すたびの信頼度の揺れ（±）
-            yieldLess: 1,                             // 譲歩で上がる分は、下がりやすさよりこれだけ小さい
-            wordSwing: 8                              // お客様の言葉のゆらぎ（本音の信頼度から±）
+        const PIPE_PUSH = {
+            hot: { gain: [0.25, 0.60], drop: [2, 10], swing: 4 },    // もう一押し：上がる見込額の倍率、下がりやすさの範囲、揺れ（±）
+            slow: { gain: [0.15, 0.40], drop: [6, 14], swing: 4 }
         };
-        const PIPE_MOVE_MAX = 5;                 // 強気・譲歩を押せる回数（1案件につき、合わせて1ヶ月に。翌月に持ち越すと戻る）
+        // 平静を装う：残りの信頼（100 − 信頼度）に、この割合を掛けたぶん上がる。警戒している相手ほど効き、もう乗り気の相手にはほとんど効かない。繰り返すほど効かなくなる（1回ごとに0.6倍）
+        const PIPE_CALM = { rate: [0.10, 0.26], crit: 0.45, miss: -10, fade: 0.6 };
+        const PIPE_CUT = { mult: 0.7, trust: 20 };         // 下げて即決：見込額を3割引いて、その場で詰める（決まる確率 +20%）
+        const PIPE_WORD_SWING = 8;               // お客様の言葉のゆらぎ（本音の信頼度から±）
+        // 契約を詰めて決まったとき、まれに話が大きくなる：[確率, 倍率]（「下げて即決」では起きない）
+        const PIPE_JACKPOTS = [[0.02, 3], [0.08, 2]];
+        const PIPE_JACKPOT_TEXTS = {
+            2: ['「実は、隣の土地も一緒にお願いしたくて」', '「兄の家も、まとめて売ってもらえますか」', '「もう一部屋、持っているんです」', '「妻の実家も、見てもらえませんか」', '「この際、駐車場も一緒に」'],
+            3: ['「親族の分も、全部あなたに任せます」', '「会社で持っている物件も、まとめて頼みたい」', '「父のアパートも土地も、全部お願いします」']
+        };
+        const PIPE_AFTER_ROUTE = 0.10;           // 熱い案件が決まったあと、信頼が生まれて紹介ルートにつながる確率（紹介ルートからの案件は、親密度が上がる）
         // 交渉の上手さ（画面には出さない）：上限気力（基礎気力）が高いほど「会心」が出やすく、「失言」が出にくい。今の気力の残りは関係ない
         // 上限100（はじめの平均）で会心と失言が同じくらい。180（課長になるころ）で頭打ち。間は直線でつなぐ（確率は画面に出さない）
         const PIPE_SKILL = [                     // [上限気力, 会心の確率, 失言の確率]
@@ -7065,27 +7125,33 @@
             [140, 0.18, 0.08],
             [180, 0.25, 0.05]
         ];
-        // 会心・失言のときの動き：[見込額の倍率の下限, 上限, 信頼度の動きに掛ける倍率]。ふつうのときは PIPE_STEP のまま
-        const PIPE_SKILL_MOVES = {
-            push: { crit: [0.45, 0.55, 0], miss: [0.05, 0.10, 1.5] },
-            yield: { crit: [0.05, 0.05, 1.5], miss: [0.20, 0.25, 0.5] }
+        // 期の終わりに通期目標へ届いていないと、焦りが出て「失言」が増える
+        const PIPE_RUSH_MONTHS = 2;              // 期の最後の何ヶ月か
+        const PIPE_RUSH_MISS = 0.10;
+        // 会心・失言のときの動き
+        const PIPE_SKILL_PUSH = {                // もう一押し：[見込額の倍率の下限, 上限, 信頼度の下がり方に掛ける倍率]
+            crit: [0.70, 1.10, 0], miss: [0, 0.08, 1.5]
         };
         const PIPE_SKILL_TEXTS = {               // 押した直後に、カードに出すひと言
             push: {
-                crit: ['✨ 会心の切り返し！', '✨ 一言が刺さった！', '✨ 相手が納得した！'],
+                crit: ['✨ 会心の切り返し！', '✨ 一言が刺さった！', '✨ 相手が身を乗り出した！'],
                 miss: ['💦 言葉に詰まった…', '💦 余計なひと言…', '💦 声が上ずった…']
             },
-            yield: {
-                crit: ['✨ 絶妙な歩み寄り！', '✨ 誠意が伝わった！', '✨ 心をつかんだ！'],
-                miss: ['💦 足元を見られた…', '💦 弱気が顔に出た…', '💦 下げすぎた…']
+            calm: {
+                crit: ['✨ 余裕が伝わった！', '✨ 沈黙が効いた！', '✨ 心をつかんだ！'],
+                miss: ['💦 焦りを見抜かれた…', '💦 時計を見てしまった…', '💦 早口になった…']
             }
         };
-        const PIPE_MULT_MIN = 0.25;
-        const PIPE_BOOST_TRUST = 20;             // 信頼を高める：翌月に上がる信頼度
-        const PIPE_OUTFLOW_DIV = 2.5;            // 月をまたぐときに話が流れる確率（%）＝（100 − 信頼度）÷ 2.5
-        const PIPE_OUTFLOW_CARRY = 10;           //   持ち越すたびに上がる
+        const PIPE_BOOST_TRUST = [14, 24];       // 信頼を高める：翌月に上がる信頼度（じっくり案件だけ）
+        // 月をまたぐときに他社へ流れる確率（%）＝ 基本 ＋ 持ち越した回数 × carry ＋（100 − 信頼度）× trust ＋ 他社の動き × rival
+        const PIPE_OUTFLOW = {
+            hot: { base: 45, carry: 8, trust: 0.25, rival: 8 },
+            slow: { base: 6, carry: 8, trust: 0.20, rival: 0 }
+        };
         const PIPE_OUTFLOW_MIN = 5;
-        const PIPE_OUTFLOW_MAX = 70;
+        const PIPE_OUTFLOW_MAX = 92;
+        const PIPE_HEAT_UP = 0.20;               // じっくり案件が、月をまたいだときに急に熱くなる確率
+        const PIPE_HEAT_MULT = [1.1, 1.5];       //   そのときの見込額の倍率
         const PIPE_NEGLECT_TRUST = 20;           // 何もしないで月をまたいだときに下がる信頼度
         const PIPE_CLOSE_HOT = 10;               // 契約を詰める：絶好調のとき（スランプ・腐りかけは、同じだけ下がる）
         // 本音とちがうことを言うお客様：[割合, 種類, ずれの向き]
@@ -7166,6 +7232,15 @@
             '契約書は、名前の欄が空いたまま返ってきた', '「急かされている気がして」と、距離を置かれた', '「他社さんが、もっと良い条件を出してくれまして」と言われた', '長い沈黙の後、「やめておきます」と小さな声で言われた',
             '「一晩考えて、やっぱり違うなと」と断られた', '相手の家族が最後まで首を縦に振らなかった', '「事情が変わってしまって」と、理由は教えてもらえなかった', '詰めの一言が早すぎた。相手の気持ちは、まだ固まっていなかった'
         ];
+        const PIPE_SNATCH_TEXTS = [              // 1手使っているあいだに、他社に取られた
+            '「さっき、他社さんと契約しました」と、あっさり言われた', '電話の向こうで、他社の担当者の声がした。もうハンコが押されていた', '次の一手を考えている間に、他社はその足で会いに行っていた',
+            '「早かったほうに決めました」と言われた。差は、一日もなかった', '「あなたの提案のほうが良かったんですけどね」と言われた。それなら、なぜ', '玄関の前で、他社の営業とすれ違った。手には、契約書があった',
+            '「昨日のうちに来てくれていれば」と、申し訳なさそうに言われた', 'もう一声を考えていた数時間で、すべて終わっていた', '「勢いに押されちゃって」と笑われた。こちらは笑えない',
+            '他社の名刺と、契約書の控えが、テーブルに置かれていた', '「もう少し早ければ、おたくでした」と言われた。一番、聞きたくない言葉だった', '折り返しの電話が来た。「決まりました」の声だけが、明るかった'
+        ];
+        const PIPE_CLOSE_SCENES = [              // 契約書を差し出してから、結果が出るまでの間
+            'お客様が、ペンを手に取った…', 'お客様が、家族と目を合わせた…', 'お客様が、もう一度、金額を見た…', 'お客様が、印鑑の袋を開けた…', 'お客様のスマホが鳴った…', 'お客様が、深く息を吸った…', 'お客様が、窓の外を見ている…'
+        ];
         const PIPE_PLACES = ['世田谷区', '杉並区', '練馬区', '大田区', '板橋区', '江戸川区', '港南', '目黒', '中野', '吉祥寺', '三鷹', '町田', '横浜', '川崎', '藤沢', '大宮', '浦和', '船橋', '市川', '柏'];
         const PIPE_KINDS = {
             ikkatsu: ['築浅戸建 売却', '相続した実家 売却', '区分マンション 売却', '古家付き土地 売却', '空き家 買取'],
@@ -7197,7 +7272,22 @@
             for (const [share, key] of PIPE_BLUFFS) { if (roll < share) return key; roll -= share; }
             return 'none';
         }
-        function rollDropBase() { return randInt(PIPE_STEP.dropMin, PIPE_STEP.dropMax); }
+        const getPipeKind = item => item.hot ? 'hot' : 'slow';
+        function rollPipelineHot(channel, amount) {
+            return Math.random() < (channel === 'ikkatsu' ? PIPE_HOT_IKKATSU : PIPE_HOT_PROB.find(row => amount < row[0])[1]);
+        }
+        // はじめの他社の動き：じっくり案件は「動きなし」から。熱い案件は、大きい話ほど先に動かれている
+        function rollPipelineRival(item) {
+            if (!item.hot) return 0;
+            const r = Math.random();
+            if (item.baseAmount >= PIPE_RIVAL_BIG) return r < 0.5 ? 1 : 2;
+            return r < 0.25 ? 0 : r < 0.75 ? 1 : 2;
+        }
+        function rollDropBase(item) { return randInt(...PIPE_PUSH[getPipeKind(item)].drop); }
+        // 期の終わりが近いのに、通期目標へ届いていない（焦りが顔に出やすい）
+        function isPipelineRush() {
+            return (state.month + getTermOffset() - 1) % 6 >= 6 - PIPE_RUSH_MONTHS && state.termSales < RANKS[state.rankIndex].termTarget;
+        }
         // 上限気力での [会心の確率, 失言の確率]
         function getPipeSkillOdds(base = state.baseEnergy) {
             const T = PIPE_SKILL, e = clamp(base, T[0][0], T[T.length - 1][0]);
@@ -7207,13 +7297,7 @@
         // 1回押したときの出来：'crit' 会心／'miss' 失言／'' ふつう
         function rollPipeSkill() {
             const [crit, miss] = getPipeSkillOdds(), r = Math.random();
-            return r < crit ? 'crit' : r < crit + miss ? 'miss' : '';
-        }
-        // 強気・譲歩を1回押したときの、信頼度の動き（強気はマイナスかゼロ、譲歩はプラスかゼロ）
-        function rollTrustMove(item, act, skill = '') {
-            const size = Math.max(0, item.dropBase - (act === 'push' ? 0 : PIPE_STEP.yieldLess) + randInt(-PIPE_STEP.swing, PIPE_STEP.swing));
-            const move = Math.round(size * (skill ? PIPE_SKILL_MOVES[act][skill][2] : 1));
-            return act === 'push' ? -move : move;
+            return r < crit ? 'crit' : r < crit + miss + (isPipelineRush() ? PIPE_RUSH_MISS : 0) ? 'miss' : '';
         }
         // rawAmount：最初の見込額（コンディション・期の方針・選択イベントの倍率は、呼び出す側で掛けておく）
         function createPipeline(channel, rawAmount, route = null) {
@@ -7232,26 +7316,34 @@
         }
         function initPipelineTalk(item) {
             Object.assign(item, {
+                hot: rollPipelineHot(item.channel, item.baseAmount),   // 熱い案件か（じっくり案件か）
                 profitMult: 1.0,            // 見込額の倍率
                 trust: rollPipelineTrust(item.channel),   // 信頼度（非公開）
                 bluffType: rollPipelineBluff(),           // 本音とちがうことを言うお客様か（非公開）
-                dropBase: rollDropBase(),                 // 強気に出たときの信頼の下がりやすさ（非公開。案件ごとに1回だけ決める）
+                calmCount: 0,               // 今月、平静を装った回数
                 carryCount: 0,              // 翌月へ持ち越した回数
                 actedThisMonth: false,      // 今月、どれかのボタンを押したか
-                movedThisMonth: false,      // 今月、強気・譲歩を押したか（押した月は「信頼を高める」が使えない）
-                moveCount: 0,               // 今月、強気・譲歩を押した回数
+                movedThisMonth: false,      // 今月、1手でも動かしたか（動かした月は「信頼を高める」が使えない）
                 boostReserved: false,       // 「信頼を高める」を選んだか（今月の交渉は終わり）
                 carried: false,             // 営業を実行して、翌月へ持ち越すことが決まったか
                 commentText: '', prevComment: ''
             });
+            if (item.hot) item.trust = Math.max(5, item.trust + PIPE_HOT_TRUST);
+            item.rival = rollPipelineRival(item);         // 他社の動き（0〜3）
+            item.dropBase = rollDropBase(item);           // もう一押ししたときの信頼の下がりやすさ（非公開。案件ごとに1回だけ決める）
             refreshPipelineComment(item);
             item.prevComment = '';
         }
         // 前の版のセーブの案件を、いまの形に直す（見込額はそのまま。信頼度は引き直す）
         function upgradePipeline(item) {
             if (item.trust !== undefined) {
-                if (item.dropBase === undefined) item.dropBase = rollDropBase();
-                if (item.moveCount === undefined) item.moveCount = 0;   // 回数の上限がなかった版のセーブ
+                if (item.hot === undefined) {   // 熱い案件・じっくり案件の区別がなかった版のセーブ（「信頼を高める」を選んだものは、じっくり案件にする）
+                    item.hot = !item.boostReserved && rollPipelineHot(item.channel, item.baseAmount);
+                    item.rival = rollPipelineRival(item);
+                    item.dropBase = rollDropBase(item);
+                    item.calmCount = 0;
+                    delete item.moveCount;
+                }
                 return item;
             }
             const mult = clamp(item.profitMult || 1 + 0.25 * (item.heat || 0), 1, 2);
@@ -7266,11 +7358,7 @@
         }
 
         // ---- 計算 ----
-        const tidyStep = v => Math.round(v * 1e9) / 1e9;   // 3分の1ずつ足し引きしたときの端数のごみを取る
-        const getPushedMult = (item, step) => tidyStep(item.profitMult + step);
-        const getYieldedMult = (item, step) => Math.max(PIPE_MULT_MIN, tidyStep(item.profitMult - step));
-        const getMultSteps = (act, skill = '') => skill ? PIPE_SKILL_MOVES[act][skill].slice(0, 2) : [PIPE_STEP[act + 'MultMin'], PIPE_STEP[act + 'MultMax']];
-        const rollMultStep = (act, skill = '') => randInt(...getMultSteps(act, skill).map(v => Math.round(v * 100))) / 100;
+        const tidyStep = v => Math.round(v * 1e9) / 1e9;   // 足し引きしたときの端数のごみを取る
         function getPipelineAmount(item, mult = item.profitMult) {
             return Math.max(1, Math.round(item.baseAmount * mult));
         }
@@ -7282,12 +7370,19 @@
         }
         // 月をまたぐときに話が流れる確率（0〜1）
         function calcPipelineOutflow(item) {
-            return clamp((100 - item.trust) / PIPE_OUTFLOW_DIV + item.carryCount * PIPE_OUTFLOW_CARRY, PIPE_OUTFLOW_MIN, PIPE_OUTFLOW_MAX) / 100;
+            const o = PIPE_OUTFLOW[getPipeKind(item)];
+            return clamp(o.base + item.carryCount * o.carry + (100 - item.trust) * o.trust + item.rival * o.rival, PIPE_OUTFLOW_MIN, PIPE_OUTFLOW_MAX) / 100;
         }
-        // 契約を詰めたときに決まる確率（0〜1）
-        function calcPipelineCloseProb(item) {
+        // 最初の月に、まだ何もしていない熱い案件（いちばん決まりやすい）
+        function isPipelineFresh(item) { return item.hot && !item.movedThisMonth && item.carryCount === 0; }
+        // 契約を詰めたときに決まる確率（0〜1）。cut は「下げて即決」
+        function calcPipelineCloseProb(item, cut = false) {
             const cond = (state.conditionMode === 'hot' ? PIPE_CLOSE_HOT : 0) - (state.formMode === 'slump' || state.formMode === 'rotting' ? PIPE_CLOSE_HOT : 0);
-            return clamp(item.trust + cond, 1, PIPE_TRUST_MAX) / 100;
+            return clamp(item.trust + cond + (isPipelineFresh(item) ? PIPE_HOT_FIRST : 0) + (cut ? PIPE_CUT.trust : 0), 1, PIPE_TRUST_MAX) / 100;
+        }
+        // 1手使ったときに、他社に取られる確率（0〜1）
+        function calcPipelineSnatch(item) {
+            return clamp(PIPE_RIVALS[item.rival].risk * (1 + (50 - item.trust) * PIPE_RIVAL_TRUST), 0, 1);
         }
         // 信頼度に合う言葉（5個）。10刻みの中を、冷たい順に3段に分ける
         function getPipelineWords(trust) {
@@ -7296,11 +7391,13 @@
             const step = clamp(Math.floor((trust - band * 10) / width * 3 + 1e-6), 0, 2);
             return PIPE_COMMENTS[band].slice(step * 5, step * 5 + 5);
         }
+        const PIPE_RIVAL_WORDS = /他社|競合|もう一件|もう1社|二社|比較|ほかを|ほかも|並んで|見比べ/;
         // お客様の言葉を出し直す。だれの言葉にも少しゆらぎがあり、1回では本音の信頼度は分からない（本音とちがうことを言うお客様は、ときどき本音も出る）
         function refreshPipelineComment(item) {
             const bluff = PIPE_BLUFFS.find(b => b[1] === item.bluffType);
             const shown = bluff && Math.random() < PIPE_BLUFF_SHOW ? item.trust + bluff[2] * randInt(PIPE_BLUFF_MIN, PIPE_BLUFF_MAX) : item.trust;
-            const all = getPipelineWords(clamp(shown + randInt(-PIPE_STEP.wordSwing, PIPE_STEP.wordSwing), 1, PIPE_TRUST_MAX));
+            let all = getPipelineWords(clamp(shown + randInt(-PIPE_WORD_SWING, PIPE_WORD_SWING), 1, PIPE_TRUST_MAX));
+            if (item.rival === 0 || (item.rival >= 2 && item.trust >= 60)) all = all.filter(t => !PIPE_RIVAL_WORDS.test(t));   // 他社の動きと食い違う文は出さない
             const fresh = all.filter(t => !(state.pipelines || []).some(p => p.commentText === t || p.prevComment === t));   // ほかの案件に出ている文とも、なるべく重ねない
             const list = fresh.length > 0 ? fresh : all.filter(t => t !== item.commentText);
             item.prevComment = item.commentText;
@@ -7308,7 +7405,7 @@
         }
         // いま交渉できる案件（生まれた月と、営業を実行したあとは、翌月まで待つ）
         function isPipelineOpen(item) { return item.createdMonth < state.month && !item.carried; }
-        // 今月まだ何かできる案件（強気・譲歩のあとも続けて動かせる。「信頼を高める」を予約したら翌月まで待つ）
+        // 今月まだ何かできる案件（もう一押しのあとも続けて動かせる。「信頼を高める」を予約したら翌月まで待つ）
         function getActionablePipelines() { return (state.pipelines || []).filter(p => isPipelineOpen(p) && !p.boostReserved); }
         function getUntouchedPipelines() { return (state.pipelines || []).filter(p => isPipelineOpen(p) && !p.actedThisMonth); }
         function getPipelineRoute(item) {
@@ -7350,6 +7447,7 @@
                 const faded = !lost && !item.actedThisMonth && item.trust <= PIPE_NEGLECT_TRUST;
                 if (!lost && !faded) { item.carried = true; continue; }
                 const text = faded ? `💔 フォローせずに放置した「${item.name}」が白紙になった…`
+                    : item.hot ? `💔 熱い案件「${item.name}」を寝かせている間に、他社が契約した…`
                     : `💔 見込案件「${item.name}」が他社に流れて破談となった…`;
                 broken.push({ item, text, loss: calcPipelineLoss(item) });
                 removePipeline(item);
@@ -7367,11 +7465,21 @@
                 if (!item.carried) continue;
                 item.carried = false;
                 item.carryCount += 1;
-                if (item.boostReserved) item.trust = Math.min(PIPE_TRUST_MAX, item.trust + PIPE_BOOST_TRUST);
+                if (item.boostReserved) item.trust = Math.min(PIPE_TRUST_MAX, item.trust + randInt(...PIPE_BOOST_TRUST));
                 else if (!item.actedThisMonth) item.trust = Math.max(1, item.trust - PIPE_NEGLECT_TRUST);
                 item.actedThisMonth = item.movedThisMonth = item.boostReserved = false;
-                item.moveCount = 0;
+                item.calmCount = item.lastGain = 0;
                 item.lastSkill = item.skillText = '';
+                item.rivalMoved = false;
+                if (item.hot) item.rival = Math.min(PIPE_RIVALS.length - 1, item.rival + 1);
+                else if (Math.random() < PIPE_HEAT_UP) {   // じっくり案件が、急に熱くなる
+                    item.hot = true;
+                    item.rival = 1;
+                    item.profitMult = tidyStep(item.profitMult * randRange(...PIPE_HEAT_MULT));
+                    item.dropBase = rollDropBase(item);
+                    item.lastSkill = 'heat';
+                    item.skillText = '🔥 話が急に動き出した！';
+                }
                 refreshPipelineComment(item);
             }
         }
@@ -7381,25 +7489,26 @@
             return state.started && !state.gameOver && !state.pendingAdvance && !isMonthFlowBusy() && !isBlockingModalOpen();
         }
         // 月の途中の破談：気力はその場で減る（マイナスになっても、退職の抽選は月の営業を実行したあと）
-        function failPipeline(item, text) {
+        function failPipeline(item, text, extra = {}) {
             const loss = calcPipelineLoss(item);
             state.energy -= loss;
             const mp = getMonthPipe();
             mp.maxLoss = Math.max(mp.maxLoss, loss);
             hurtPipelineRoute(item);
             removePipeline(item);
-            mp.notes.push(lossNote(`💔 見込案件が破談「${item.name}」：${text}${loss > 0 ? `（気力-${loss}）` : ''}`));
-            return { kind: 'lose', loss, name: item.name, text, amount: getPipelineAmount(item) };
+            mp.notes.push(lossNote(`💔 ${extra.snatched ? '他社に取られた' : '見込案件が破談'}「${item.name}」：${text}${loss > 0 ? `（気力-${loss}）` : ''}`));
+            return { kind: 'lose', loss, name: item.name, text, amount: getPipelineAmount(item), ...extra };
         }
         // 成約：画面に見えている見込額のまま、通期・通算へすぐに足す（コンディションや方針の倍率は、案件が生まれたときに入れてある）
-        function winPipeline(item) {
-            const amount = getPipelineAmount(item);
+        // jackpot は、話が大きくなったときの倍率（1 なら、なし）
+        function winPipeline(item, extra = {}) {
+            const jackpot = extra.jackpot || 1, amount = getPipelineAmount(item) * jackpot;
             removePipeline(item);
             const mp = getMonthPipe();
             mp.sales += amount;
             mp.counts[item.channel]++;
             mp.sums[item.channel] += amount;
-            mp.lines.push({ amount, line: `✍️ 見込案件 成約済み「${item.name}」（${item.source}）：${formatSignedAmount(amount)}` });
+            mp.lines.push({ amount, line: `✍️ 見込案件 成約済み「${item.name}」（${item.source}）${jackpot > 1 ? `✨ 話が${jackpot}倍に` : ''}：${formatSignedAmount(amount)}` });
             state.termSales += amount;
             state.totalCareerSales += amount;
             state.totalDeals++;
@@ -7409,6 +7518,11 @@
                 tryDeriveRouteFromPhoneDeal(got);
                 state.routes.push(...got);
                 got.forEach(r => notes.push(`🎉 契約のお客様から、紹介ルート「${r.name}」とつながりました！`));
+            }
+            if (item.hot && item.sourceRouteId == null && Math.random() < PIPE_AFTER_ROUTE) {
+                const r = createReferralRoute('契約のお客様からの紹介');
+                state.routes.push(r);
+                notes.push(`🤝 契約してから、信頼が生まれた。お客様の知り合いの紹介ルート「${r.name}」とつながりました！`);
             }
             const route = getPipelineRoute(item);
             if (route) {
@@ -7429,7 +7543,7 @@
                 mp.wins++;
             } else if (!hasInfiniteEnergy()) mp.smallWins = (mp.smallWins || 0) + 1;
             mp.notes.push(...notes);
-            return { kind: 'win', amount, name: item.name, energy: gainEnergy };
+            return { kind: 'win', amount, name: item.name, energy: gainEnergy, ...extra };
         }
         function finishPipelineAction() {
             updateAllUI();
@@ -7441,34 +7555,59 @@
             if (state.choiceEvent) { openChoiceEventModal(); return true; }
             return false;
         }
-        // 1手：push 強気に出る／yield 譲歩する／boost 信頼を高める／close 契約を詰める。案件が終わったら結果を返す
+        // 契約書を出す：決まるか、破談か（決まる確率と、出た目の差は、結果の画面で見せる）
+        function closePipeline(item, cut) {
+            const prob = calcPipelineCloseProb(item, cut), roll = Math.random();
+            const extra = { prob, near: roll - prob, rival: item.rival, hot: item.hot, cut };
+            if (cut) item.profitMult = tidyStep(item.profitMult * PIPE_CUT.mult);
+            if (roll >= prob) return failPipeline(item, pickVariedText('pipeLose', PIPE_LOSE_TEXTS), extra);
+            if (!cut) {
+                let r = Math.random();
+                for (const [p, mult] of PIPE_JACKPOTS) {
+                    if (r < p) { extra.jackpot = mult; extra.jackpotText = pickVariedText(`pipeJackpot${mult}`, PIPE_JACKPOT_TEXTS[mult]); break; }
+                    r -= p;
+                }
+            }
+            return winPipeline(item, extra);
+        }
+        // 1手使った：他社に取られたら結果を返す。取られなければ、他社の動きが進むことがある
+        function moveRival(item) {
+            const risk = calcPipelineSnatch(item);
+            if (Math.random() < risk) return failPipeline(item, pickVariedText('pipeSnatch', PIPE_SNATCH_TEXTS), { snatched: true, risk, hot: item.hot });
+            item.rivalMoved = item.rival < PIPE_RIVALS.length - 1 && Math.random() < PIPE_RIVAL_STEP[getPipeKind(item)];
+            if (item.rivalMoved) item.rival++;
+            return null;
+        }
+        // 1手：push もう一押し／calm 平静を装う（熱い案件）／boost 信頼を高める（じっくり案件）／cut 下げて即決／close 契約を詰める。案件が終わったら結果を返す
         function playPipeline(item, act) {
             item.actedThisMonth = true;
-            if (act === 'close') return Math.random() < calcPipelineCloseProb(item) ? winPipeline(item) : failPipeline(item, pickVariedText('pipeLose', PIPE_LOSE_TEXTS));
+            if (act === 'close' || act === 'cut') return closePipeline(item, act === 'cut');
             if (act === 'boost') { item.boostReserved = true; return null; }
             item.movedThisMonth = true;
-            item.moveCount = (item.moveCount || 0) + 1;
-            const skill = rollPipeSkill(), step = rollMultStep(act, skill);
+            const skill = rollPipeSkill(), before = getPipelineAmount(item);
             if (act === 'push') {
-                item.profitMult = getPushedMult(item, step);
-                item.trust = Math.min(PIPE_TRUST_MAX, tidyStep(item.trust + rollTrustMove(item, act, skill)));
-                if (item.trust <= 0) return failPipeline(item, pickVariedText('pipeAngry', PIPE_ANGRY_TEXTS));
+                const k = PIPE_PUSH[getPipeKind(item)], [lo, hi, dropMult] = skill ? PIPE_SKILL_PUSH[skill] : [...k.gain, 1];
+                item.profitMult = tidyStep(item.profitMult + randInt(Math.round(lo * 100), Math.round(hi * 100)) / 100);
+                item.trust -= Math.round(Math.max(0, item.dropBase + randInt(-k.swing, k.swing)) * dropMult);
+                if (item.trust <= 0) return failPipeline(item, pickVariedText('pipeAngry', PIPE_ANGRY_TEXTS), { angry: true, hot: item.hot });
             } else {
-                item.profitMult = getYieldedMult(item, step);
-                item.trust = Math.min(PIPE_TRUST_MAX, tidyStep(item.trust + rollTrustMove(item, act, skill)));
+                const fade = Math.pow(PIPE_CALM.fade, item.calmCount++);
+                const gain = skill === 'miss' ? PIPE_CALM.miss : Math.round((100 - item.trust) * (skill ? PIPE_CALM.crit : randRange(...PIPE_CALM.rate)) * fade);
+                item.trust = clamp(item.trust + gain, 1, PIPE_TRUST_MAX);
             }
+            item.lastGain = getPipelineAmount(item) - before;
+            const snatched = moveRival(item);
+            if (snatched) return snatched;
             item.lastSkill = skill;
             item.skillText = skill ? pickVariedText(`pipeSkill_${act}_${skill}`, PIPE_SKILL_TEXTS[act][skill]) : '';
             refreshPipelineComment(item);
             return null;
         }
-        function getPipelineMovesLeft(item) { return Math.max(0, PIPE_MOVE_MAX - (item.moveCount || 0)); }
         function canPlayPipeline(item, act) {
             if (!isPipelineOpen(item) || item.boostReserved) return false;
-            if ((act === 'push' || act === 'yield') && getPipelineMovesLeft(item) <= 0) return false;
-            if (act === 'yield') return item.profitMult > PIPE_MULT_MIN;
-            if (act === 'boost') return !item.movedThisMonth;   // 強気・譲歩を押した月は使えない
-            return act === 'push' || act === 'close';
+            if (act === 'calm') return item.hot;
+            if (act === 'boost') return !item.hot && !item.movedThisMonth;   // もう一押しした月は使えない
+            return act === 'push' || act === 'cut' || act === 'close';
         }
         function onPipelineAction(id, act) {
             if (!canNegotiatePipeline() || openPendingChoiceFirst()) return;
@@ -7480,9 +7619,10 @@
             pipeJustActed = result ? null : id;
             finishPipelineAction();
             pipeJustActed = null;
-            if (result) { holdPipelineFx(before, result); openPipelineResult(result, act); }   // 契約を詰めた結果と、強気に出すぎての破談
+            if (result) { holdPipelineFx(before, result); openPipelineResult(result, act); }   // 契約を詰めた結果と、押している間の破談
             else if (act !== 'boost' && item.lastSkill === 'crit') sfxSuccess();
             else if (act !== 'boost' && item.lastSkill === 'miss') sfxWarning();
+            else if (act !== 'boost' && item.rivalMoved) sfxFootstep();
             else sfxClick();
         }
 
@@ -7842,7 +7982,7 @@
 
             // 今月生まれた見込案件（来月から「見込管理」で交渉できる）
             if (newPipelines.length > 0) {
-                const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）${p.bornTag ? ' ' + p.bornTag : ''}`;
+                const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）${p.hot ? '🔥 熱い案件' : ''}${p.bornTag ? ' ' + p.bornTag : ''}`;
                 if (newPipelines.length <= 3) newPipelines.forEach(p => eventNotes.push(`💼 見込案件：${lineOf(p)}。来月、「見込管理」で交渉できます`));
                 else eventNotes.push(`💼 見込案件が ${newPipelines.length}件生まれた（見込額の合計 ${newPipelines.reduce((sum, p) => sum + getPipelineAmount(p), 0).toLocaleString()}万円）。来月、「見込管理」で交渉できます`);
             }
@@ -11134,15 +11274,14 @@
             upgradePipeline(item);
             const open = isPipelineOpen(item);
             const loss = calcPipelineLoss(item);
-            const move = act => act === 'push' ? '<span class="inline-block">見込額↑↑↑</span> <span class="inline-block">信頼↓</span>' : '<span class="inline-block">見込額↓↓</span> <span class="inline-block">信頼↑</span>';
             const btn = (act, icon, label, sub, cls) => `<button type="button" data-pipe-action="${act}" data-pipe-id="${item.id}" ${canPlayPipeline(item, act) ? '' : 'disabled '}class="pipe-btn min-w-0 px-1.5 py-1 rounded-xl font-extrabold transition flex items-center justify-center gap-1.5 ${cls}"><span class="text-lg leading-none max-[359px]:hidden lg:hidden xl:inline">${icon}</span><span class="min-w-0 text-left"><span class="block text-[13px] leading-tight whitespace-nowrap">${label}</span><span class="block font-num text-[10px] leading-tight font-bold opacity-85 mt-0.5">${sub}</span></span></button>`;
-            const left = getPipelineMovesLeft(item), spent = left === 0 ? '今月はここまで' : '';
-            const buttons = `<div class="h-[16px] flex items-center justify-between gap-2 whitespace-nowrap"><span data-pipe-skill class="pipe-skill text-[13px] leading-none font-black ${item.lastSkill === 'crit' ? 'text-emerald-300' : 'text-rose-300'}">${item.skillText || ''}</span><span data-pipe-moves class="text-[11px] leading-none font-bold ${left === 0 ? 'text-rose-300' : 'text-slate-400'}">${left === 0 && item.skillText ? '' : '強気・譲歩　'}${left === 0 ? '今月はここまで' : `あと<strong class="font-num text-[13px] font-black text-slate-200 mx-0.5">${left}</strong>回`}</span></div>
+            const rival = PIPE_RIVALS[item.rival];
+            const buttons = `<div class="h-[16px] flex items-center justify-between gap-2 whitespace-nowrap"><span data-pipe-skill class="pipe-skill text-[13px] leading-none font-black ${item.lastSkill === 'crit' ? 'text-emerald-300' : item.lastSkill === 'heat' ? 'text-orange-300' : 'text-rose-300'}">${item.skillText || ''}</span>${isPipelineRush() ? '<span data-pipe-rush class="text-[11px] leading-none font-bold text-rose-300">💦 期末の未達で、焦りが出やすい</span>' : ''}</div>
             <div class="grid grid-cols-2 gap-1.5">
-                ${btn('push', '🔥', '強気に出る', spent || move('push'), 'bg-orange-500/15 hover:bg-orange-500/25 border-orange-500/40 text-orange-300')}
-                ${btn('yield', '🤝', '譲歩する', spent || (item.profitMult > PIPE_MULT_MIN ? move('yield') : 'これ以上は無理'), 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300')}
-                ${btn('boost', '⏳', '信頼を高める', item.movedThisMonth ? '今月は使えない' : '信頼↑↑・翌月へ', 'pipe-tone-boost')}
-                ${btn('close', '✍️', '契約を詰める', '一発勝負', 'pipe-tone-close')}
+                ${btn('push', '🔥', 'もう一押し', '見込額↑↑ 信頼↓', 'bg-orange-500/15 hover:bg-orange-500/25 border-orange-500/40 text-orange-300')}
+                ${item.hot ? btn('calm', '🍵', '平静を装う', '信頼↑ 時間を使う', 'pipe-tone-boost') : btn('boost', '⏳', '信頼を高める', item.movedThisMonth ? '今月は使えない' : '信頼↑↑・翌月へ', 'pipe-tone-boost')}
+                ${btn('cut', '✂️', '下げて即決', '3割引・決まりやすい', 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300')}
+                ${btn('close', '✍️', '契約を詰める', isPipelineFresh(item) ? '今なら決まりやすい' : '一発勝負', 'pipe-tone-close')}
             </div>`;
             const state2 = item.boostReserved ? '⏳ 翌月へ（信頼アップ予約済み）' : !open ? (item.createdMonth >= state.month ? '⏳ 翌月から交渉できます' : '⏳ 翌月へ持ち越し') : '';
             const todo = open && !item.actedThisMonth;
@@ -11153,36 +11292,83 @@
                             <div data-pipe-name class="text-[13px] leading-tight font-extrabold text-white">${item.name}</div>
                             <div class="text-[11px] text-slate-400 mt-0.5">${PIPE_CHANNELS[item.channel].icon} ${item.source}から</div>
                         </div>
-                        <span class="shrink-0 whitespace-nowrap font-num text-[11px] font-bold px-2 py-0.5 rounded border bg-slate-800 text-slate-300 border-slate-600">${item.carryCount === 0 ? '新しい案件' : `持ち越し${item.carryCount}ヶ月`}</span>
+                        <span class="shrink-0 text-right"><span data-pipe-kind="${getPipeKind(item)}" class="inline-block whitespace-nowrap text-[11px] font-black px-2 py-0.5 rounded border ${item.hot ? 'bg-orange-500/15 text-orange-300 border-orange-500/40' : 'bg-slate-800 text-slate-300 border-slate-600'}">${item.hot ? '🔥 熱い案件' : '🌱 じっくり案件'}</span><span class="block mt-0.5 font-num text-[10px] font-bold text-slate-400">${item.carryCount === 0 ? '新しい案件' : `持ち越し${item.carryCount}ヶ月`}</span></span>
                     </div>
                     <div class="flex flex-wrap items-end justify-between gap-x-2 gap-y-1 font-num">
-                        <div class="leading-none"><span class="block text-[10px] font-bold text-slate-400 mb-1">見込額</span><strong class="text-2xl font-black text-amber-300">${getPipelineAmount(item).toLocaleString()}</strong><span class="text-xs font-bold text-amber-300">万円</span><span class="text-[11px] font-bold text-slate-400">（${item.profitMult.toFixed(2)}倍）</span></div>
+                        <div class="leading-none"><span class="block text-[10px] font-bold text-slate-400 mb-1">見込額</span><strong class="text-2xl font-black text-amber-300">${getPipelineAmount(item).toLocaleString()}</strong><span class="text-xs font-bold text-amber-300">万円</span><span class="text-[11px] font-bold text-slate-400">（${item.profitMult.toFixed(2)}倍）</span>${pipeJustActed === item.id && item.lastGain > 0 ? `<span data-pipe-gain class="pipe-skill inline-block ml-1 text-[13px] font-black text-emerald-300">+${item.lastGain.toLocaleString()}</span>` : ''}</div>
                         <span class="ml-auto text-[11px] font-bold text-rose-300 whitespace-nowrap">破談時 気力${loss > 0 ? `-${loss}` : '±0'}</span>
                     </div>
+                    ${open && !item.boostReserved ? `<div data-pipe-rival="${item.rival}" class="flex items-center gap-2 leading-none ${pipeJustActed === item.id && item.rivalMoved ? 'pipe-rival-moved' : ''}"><span class="text-[11px] font-bold text-slate-400">👣 他社の動き</span><span class="pipe-bars ${rival.cls}" aria-hidden="true">${PIPE_RIVALS.map((_, i) => `<i${i <= item.rival ? ' class="on"' : ''}></i>`).join('')}</span><strong class="text-[13px] font-black ${rival.cls}">${rival.label}</strong></div>` : ''}
                     <div class="pipe-talk px-3 py-2 rounded-xl"><p data-pipe-comment class="text-[13px] leading-snug font-bold text-slate-100">${item.commentText}</p>${item.prevComment ? `<p data-pipe-prev class="mt-1.5 pt-1.5 border-t border-dashed border-slate-600 text-[11px] leading-snug text-slate-400">前の様子：${item.prevComment}</p>` : ''}</div>
                     ${state2 ? `<div data-pipe-wait class="px-2.5 py-2 rounded-xl border border-dashed border-slate-600 text-xs font-bold text-slate-300 text-center">${state2}</div>` : ''}
                     ${item.boostReserved || !open ? '' : buttons}
                 </div>`;
         }
-        // 交渉が決まった画面（契約を詰めた結果、または強気に出すぎて信頼がなくなった破談）
+        // 交渉が決まった画面：契約書を出してから、大きい話ほど長く待たせる。画面を押すと、待たずに結果を出す
+        // 決まる確率・他社に取られる確率は、勝負がついたあとにここで見せる
+        let pipeResultTimers = [];
+        let pipeResultReveal = null;   // まだ出していない結果を出す（出したあとは null）
+        function clearPipelineResultTimers() { pipeResultTimers.forEach(clearTimeout); pipeResultTimers = []; }
         function closePipelineResult() {
+            clearPipelineResultTimers();
+            pipeResultReveal = null;
             closeModal('modalPipeResult');
             playPipelineFx();
         }
+        function getPipelineResultWait(amount) { return amount >= 1000 ? 3.4 : amount >= 400 ? 2.7 : amount >= 150 ? 2.1 : 1.6; }
+        // 勝負がついたあとのひと言（本当の確率と、出た目から決める）
+        function getPipelineResultNote(r) {
+            const pct = v => `<strong class="font-num text-[15px] font-black text-white">${Math.max(1, Math.round(v * 100))}%</strong>`;
+            if (r.snatched) return `この一手で取られる確率は ${pct(r.risk)} だった。`;
+            if (r.angry) return '欲を出さなければ、残っていた話だった。';
+            const odds = `決まる確率は ${pct(r.prob)} だった。`;
+            if (r.kind === 'lose') return odds + (r.prob >= 0.7 ? '<br>ほとんど、決まっていたのに。' : r.near <= 0.08 ? '<br>本当に、あと少しだった。' : r.prob <= 0.35 ? '<br>分の悪い勝負だった。' : '');
+            return odds + (r.rival >= 3 ? '<br>他社の契約書は、もう印刷されていた。間一髪だった。' : r.prob <= 0.45 ? '<br>分の悪い勝負を、取った。' : r.near >= -0.05 ? '<br>紙一重だった。' : '');
+        }
         function openPipelineResult(r, act = 'close') {
-            const [tagCls, tag, scene] = act === 'push' ? ['text-orange-300 border-orange-500/40 bg-orange-500/10', '🔥 強気に出る', `見込額を${r.amount.toLocaleString()}万円まで上げた。<br>お客様の表情が固まる…`]
-                : ['pipe-tone-close', '✍️ 契約を詰める', '契約書を差し出した。お客様の手が止まる…'];
-            const win = r.kind === 'win', cls = win ? 'text-emerald-300' : 'text-rose-300';
-            document.getElementById('pipeResultBox').innerHTML = `
+            const [tagCls, tag] = act === 'push' ? ['text-orange-300 border-orange-500/40 bg-orange-500/10', '🔥 もう一押し'] : act === 'calm' ? ['pipe-tone-boost', '🍵 平静を装う']
+                : act === 'cut' ? ['text-emerald-300 border-emerald-500/40 bg-emerald-500/10', '✂️ 下げて即決'] : ['pipe-tone-close', '✍️ 契約を詰める'];
+            const closing = act === 'close' || act === 'cut', win = r.kind === 'win', cls = win ? 'text-emerald-300' : 'text-rose-300';
+            const jackpot = r.jackpot || 1, base = r.amount / jackpot;
+            const wait = closing ? getPipelineResultWait(base) : 1.3, jackAt = wait + 1.3, end = jackpot > 1 ? jackAt + 1.1 : wait + 0.6;
+            const scene = closing ? `${act === 'cut' ? '「今日決めていただけるなら」と、' : ''}${base.toLocaleString()}万円の契約書を差し出した。` : act === 'push' ? `見込額を ${r.amount.toLocaleString()}万円まで上げた。` : '余裕のある顔で、お茶をひと口飲んだ。';
+            const scene2 = closing ? pickVariedText('pipeScene', PIPE_CLOSE_SCENES) : r.snatched ? 'お客様のスマホが鳴った…' : 'お客様の表情が固まる…';
+            const box = document.getElementById('pipeResultBox'), modal = document.getElementById('modalPipeResult');
+            box.innerHTML = `
                 <div class="duel-step"><span class="inline-block px-2.5 py-0.5 rounded border text-xs font-black ${tagCls}">${tag}</span>
-                    <div class="mt-1.5 text-sm font-extrabold text-white">${r.name}</div><div class="mt-1 text-xs text-slate-400">${scene}</div></div>
-                <div class="duel-step" style="--d:0.9s"><div class="text-3xl leading-none mb-2">${win ? '🎉' : '💔'}</div><div class="text-lg font-black ${cls}">${win ? '契約成立！' : '破談…'}</div>
-                    ${win ? `<div class="mt-1 font-num text-2xl font-black ${cls}">${formatSignedAmount(r.amount)}</div>` : `<div class="mt-1 text-sm text-slate-300">${r.text}</div>`}
-                    <div class="mt-1 text-xs font-bold ${win && !r.energy ? 'text-slate-400' : cls}">${win ? (hasInfiniteEnergy() ? '' : r.energy ? `気力+${r.energy}` : '小さな契約の事務作業に追われ、気力は回復しない') : `気力${r.loss > 0 ? `-${r.loss}` : '±0'}`}</div></div>
-                <button type="button" id="btnPipeResultClose" class="duel-step w-full py-3 rounded-xl border-2 border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sm font-extrabold text-sky-300 transition" style="--d:1.2s">閉じる</button>`;
+                    <div class="mt-1.5 text-sm font-extrabold text-white">${r.name}</div><div class="mt-1 text-[13px] text-slate-300">${scene}</div></div>
+                <div class="duel-step" style="--d:${closing ? 0.7 : 0.5}s"><div class="pipe-wait text-[15px] font-extrabold text-amber-300">${scene2}</div></div>
+                <div class="duel-step pipe-late"><div class="pipe-hit ${win ? 'is-win' : 'is-lose'}"><div class="text-4xl leading-none mb-2">${win ? '🎉' : r.snatched ? '👣' : '💔'}</div><div class="text-xl font-black ${cls}">${win ? '契約成立！' : r.snatched ? '他社に取られた…' : '破談…'}</div>
+                    ${win ? `<div class="mt-1 font-num text-3xl font-black ${cls}" data-pipe-amount>${formatSignedAmount(base)}</div>`
+                        : `<div class="mt-1.5 text-sm font-bold text-slate-200">${r.text}</div><div class="mt-2 text-xs font-bold text-slate-400">逃した数字 <span class="font-num text-2xl font-black text-rose-300">${r.amount.toLocaleString()}万円</span></div>`}</div></div>
+                ${jackpot > 1 ? `<div class="duel-step pipe-jack"><div class="text-sm font-extrabold text-white">${r.jackpotText}</div><div class="mt-1 text-xl font-black text-amber-300">✨ 話が${jackpot}倍に！ ✨</div></div>` : ''}
+                <div class="duel-step pipe-late" style="--d:${(end - wait - 0.3).toFixed(2)}s"><div data-pipe-note class="px-3 py-2 rounded-xl bg-slate-950/50 border border-slate-800 text-xs font-bold leading-relaxed text-slate-300">${getPipelineResultNote(r)}</div>
+                    <div class="mt-2 text-xs font-bold ${win && !r.energy ? 'text-slate-400' : cls}">${win ? (hasInfiniteEnergy() ? '' : r.energy ? `気力+${r.energy}` : '小さな契約の事務作業に追われ、気力は回復しない') : `気力${r.loss > 0 ? `-${r.loss}` : '±0'}`}</div></div>
+                <button type="button" id="btnPipeResultClose" class="duel-step pipe-late w-full py-3 rounded-xl border-2 border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sm font-extrabold text-sky-300 transition" style="--d:${(end - wait).toFixed(2)}s">閉じる</button>`;
+            modal.classList.remove('is-skipped', 'is-open', 'is-jackpot');
             openModal('modalPipeResult');
-            const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            setTimeout(() => { if (!win) sfxWarning(); else if (r.amount >= 1000) sfxJackpot(); else sfxSuccess(); }, quick ? 0 : 900);
+            clearPipelineResultTimers();
+            const later = (fn, sec) => pipeResultTimers.push(setTimeout(fn, sec * 1000));
+            const hit = () => { modal.classList.add('is-open'); if (!win) sfxWarning(); else if (base >= 1000) sfxJackpot(); else sfxSuccess(); };
+            const jack = ms => {
+                if (jackpot <= 1) return;
+                modal.classList.add('is-jackpot');
+                sfxJackpot();
+                tweenNumberText(box.querySelector('[data-pipe-amount]'), base, r.amount, ms, v => formatSignedAmount(Math.round(v)));
+            };
+            const skip = () => {   // 残りを飛ばして、最後の姿にする
+                clearPipelineResultTimers();
+                pipeResultReveal = null;
+                modal.classList.add('is-skipped');
+                if (!modal.classList.contains('is-open')) hit();
+                if (!modal.classList.contains('is-jackpot')) jack(0);
+            };
+            if (prefersReducedMotion()) { skip(); return; }
+            pipeResultReveal = skip;
+            for (let t = 0.5; closing && t < wait - 0.3; t += t < wait - 1.2 ? 0.75 : 0.5) later(sfxHeartbeat, t);
+            later(hit, wait);
+            if (jackpot > 1) later(() => jack(900), jackAt);
+            later(() => { pipeResultReveal = null; }, end);
         }
         function renderPipelineUI() {
             const items = state.pipelines || [];
@@ -13514,7 +13700,10 @@
             document.getElementById('btnOpenRoutesSheet').addEventListener('click', () => { sfxClick(); openSheet('routes'); });
             document.getElementById('btnOpenPipelineSheet').addEventListener('click', () => { sfxClick(); openSheet('pipeline'); });
             document.querySelectorAll('[data-panel-tab]').forEach(b => b.addEventListener('click', () => { sfxClick(); setPanelTab(b.dataset.panelTab); }));
-            document.getElementById('pipeResultBox').addEventListener('click', e => { if (e.target.closest('#btnPipeResultClose')) { sfxClick(); closePipelineResult(); } });
+            document.getElementById('modalPipeResult').addEventListener('click', e => {
+                if (pipeResultReveal) pipeResultReveal();   // 待っている間に押したら、すぐに結果を出す
+                else if (e.target.closest('#btnPipeResultClose')) { sfxClick(); closePipelineResult(); }
+            });
             document.getElementById('pipelineListContainer').addEventListener('click', e => {
                 const btn = e.target.closest('[data-pipe-action]');
                 if (btn) onPipelineAction(Number(btn.dataset.pipeId), btn.dataset.pipeAction);
