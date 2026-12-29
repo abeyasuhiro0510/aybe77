@@ -1459,7 +1459,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.19</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.20</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -5900,7 +5900,7 @@
             document.getElementById('txtChoiceEventTag').innerHTML = `<span class="block">${escapeHtml(def.tag)}イベント</span><span class="block whitespace-nowrap">キャリア ${formatCareerDate(state.month)}</span>`;
             document.getElementById('txtChoiceEventTitle').textContent = getChoiceEventTitle(def, ce);
             document.getElementById('txtChoiceEventText').textContent = def.text(ce);
-            document.getElementById('choiceEventButtons').innerHTML = Object.entries(def.choices).map(([id, c], i) => `
+            document.getElementById('choiceEventButtons').innerHTML = Object.entries(def.choices).map(([id, c]) => `
                 <button type="button" data-choice="${id}" class="ui-chip w-full text-left p-3 rounded-xl border-2 transition bg-slate-800/80 border-slate-600 hover:bg-slate-700">
                     <span class="block text-sm font-black text-slate-100">${c.label}</span>
                     <span class="block text-xs text-slate-300 leading-relaxed mt-0.5">${c.desc(ce)}</span>
@@ -7647,127 +7647,132 @@
             else sfxClick();
         }
 
-        function executeMonthTurn() {
-            if (!state.started || state.gameOver || energyAnimating || monthSwitch || pipeHold) return;
-            // 選択イベントが選ばれていなければ、先に選んでもらう
-            if (state.policyChoice) { openPolicyModal(); return; }
-            if (state.choiceEvent) { openChoiceEventModal(); return; }
-
-            const { dailyPhone, dailyEmail, dailyDoor } = getCurrentPlanInputs();
-            const activityDrain = calcPlanActivityDrain(dailyPhone, dailyEmail, dailyDoor);
-            const maxAllowedDrain = getMaxAllowedActivityDrain();
-
-            // 気力を越えた営業は基礎気力の1/3まで。それを超える営業活動は実行不可
-            if (activityDrain.total > maxAllowedDrain + 0.0001) {
-                sfxWarning();
-                showToast('気力を越えた営業は基礎気力の1/3までです。営業プランを減らしてください', 'rose');
-                return;
-            }
-
+        // ===== 1ヶ月の営業（「1ヶ月営業を実行」を押したときの処理） =====
+        // 1ヶ月の処理で受け渡すもの。気力の増減・今月の成約・レポートに載せる行を、ここに集めてから最後にまとめて反映する
+        //   気力は「減る分」「その月の出来事で増える分」「退職判定のあとに増える分」に分けて記録する
+        //    減る分（営業活動・ルート維持・ペナルティ・悪いイベント）と、出来事で増える分（目標達成・奮起・良いイベント・表彰）を差し引き、
+        //    マイナスなら退職の抽選。そのあと踏み止まり・毎月の回復（自然回復・計上・初心・課長）・療養・気を引き締めた が増える
+        //    気力の増減はすべて整数（端数は切り捨て）
+        function createMonthTurn({ dailyPhone, dailyEmail, dailyDoor }, activityDrain) {
             const rank = RANKS[state.rankIndex];
             enforcePhoneStanceRules();
-            const stance = getPhoneStance();
-            const condProbMult = getConditionProbMultiplier();
-            // 選択イベント：今月選んだもの（結果はこの月の中で出る）と、当たり・金額の倍率
-            const monthEvent = getCurrentMonthEvent();
             const evMods = getChoiceEventMods();
+            const appraisalPct = getAppraisalPct();   // 査定を捌く%（月初めの気力で決まる）
+            const turn = {
+                // 今月の営業と、かかる倍率
+                rank, target: rank.monthlyTarget, dailyPhone, dailyEmail, dailyDoor, activityDrain,
+                stance: getPhoneStance(),
+                condProbMult: getConditionProbMultiplier(),
+                routeProbMult: state.awakeningActive ? 2 : 1,   // 覚醒時は新規ルート獲得率2倍
+                appraisalPct,
+                appraisalCapped: appraisalPct < getAppraisalPref(),
+                routeDrain: calcRoutesMaintenanceCost(appraisalPct),
+                // 選択イベント：今月選んだもの（結果はこの月の中で出る）と、当たり・金額の倍率
+                monthEvent: getCurrentMonthEvent(),
+                evMods,
+                newLasting: [],
+                // 退職理由用：この月に営業した時の状態と、月初めの紹介ルート数・上司の指示（電話1日350本以上）の月か・この月に起きた悪い出来事
+                condAtStart: { conditionMode: state.conditionMode, formMode: state.formMode, awakeningActive: state.awakeningActive },
+                routeCountAtStart: state.routes.length,
+                quotaAtStart: isPhoneQuotaActive(),
+                retireEvents: {},
+                // 気力の増減とレポートの行
+                energyAtStart: state.energy,
+                energyLosses: [],
+                energyGains: [],
+                regenGains: [],
+                eventNotes: [],
+                // 今月の成約
+                monthSales: 0,
+                monthDeficitSum: 0,              // 今月の赤字案件の合計（マイナス）。1%の気力が減る
+                referralPositiveDealsCount: 0,
+                dealCounts: { phone: 0, referral: 0, dm: 0, ikkatsu: 0, event: 0 },   // 月次レポート用の経路別契約件数（赤字案件を含む。event は電話・紹介・DM・一括査定以外のイベント）
+                dealSums: { phone: 0, referral: 0, dm: 0, ikkatsu: 0, event: 0 },     // 経路別の成約額の合計（実績の通期成績表用）
+                dealDetails: [],
+                dealEvents: [],                  // 結果画面のボード用（経路・金額・件数・表示文）
+                newRoutesThisMonth: [],
+                newPipelines: []
+            };
             dealAmountEventMult = evMods.amountMult;
             dealAmountRandRange = evMods.amountRange;
             dealAmountBigMult = isBigDealPolicy() ? POLICY_BIGDEAL_AMOUNT : 1;
-            const newLasting = [];
-            // 退職理由用：この月に営業した時の状態と、月初めの紹介ルート数
-            const condAtStart = { conditionMode: state.conditionMode, formMode: state.formMode, awakeningActive: state.awakeningActive };
-            const routeCountAtStart = state.routes.length;
-            const quotaAtStart = isPhoneQuotaActive();   // 上司の指示（電話1日350本以上）の月か（退職の理由に使う）
-            // この月に起きた悪い出来事（退職理由用）。同じ出来事で何度か減ったときは合計する
-            const retireEvents = {};
-            const addRetireEvent = (key, loss, text = '', pipe = false) => {
-                const e = retireEvents[pipe ? 'pipe' : key] ??= { key, loss: 0, top: -1, text: '', pipe };
+
+            // note を渡すと、その出来事をレポートに載せ、結果画面ではゲージの増減と同時に表示する
+            const energyRecorder = list => (label, amount, note = null) => {
+                if (amount > 0 && !hasInfiniteEnergy()) list.push({ label, amount: floorEnergy(amount), note });
+                if (note) turn.eventNotes.push(note);
+            };
+            turn.loseEnergy = energyRecorder(turn.energyLosses);
+            turn.gainEnergy = energyRecorder(turn.energyGains);
+            // 毎月の回復・療養の方針は、退職判定のあとに増える（翌月の朝に回復するイメージ。月末の退職判定には入れない）
+            turn.gainEnergyAfterJudge = energyRecorder(turn.regenGains);
+            // 悪い出来事（退職理由用）。同じ出来事で何度か減ったときは合計する
+            turn.addRetireEvent = (key, loss, text = '', pipe = false) => {
+                const e = turn.retireEvents[pipe ? 'pipe' : key] ??= { key, loss: 0, top: -1, text: '', pipe };
                 e.loss = round1(e.loss + loss);
                 if (loss >= e.top) { e.top = loss; e.text = text; }
             };
-            const routeProbMult = state.awakeningActive ? 2 : 1; // 覚醒時は新規ルート獲得率2倍
-            const appraisalPct = getAppraisalPct();               // 査定を捌く%（月初めの気力で決まる）
-            const appraisalCapped = appraisalPct < getAppraisalPref();
-            const routeDrain = calcRoutesMaintenanceCost(appraisalPct);
-
-            // 1. 気力は「減る分」「その月の出来事で増える分」「退職判定のあとに増える分」に分けて記録し、最後にまとめて反映する
-            //    減る分（営業活動・ルート維持・ペナルティ・悪いイベント）と、出来事で増える分（目標達成・奮起・良いイベント・表彰）を差し引き、
-            //    マイナスなら退職の抽選。そのあと踏み止まり・毎月の回復（自然回復・計上・初心・課長）・療養・気を引き締めた が増える
-            //    気力の増減はすべて整数（端数は切り捨て）
-            const energyAtStart = state.energy;
-            const energyLosses = [];
-            const energyGains = [];
-            const eventNotes = [];
-            // note を渡すと、その出来事をレポートに載せ、結果画面ではゲージの増減と同時に表示する
-            const loseEnergy = (label, amount, note = null) => {
-                if (amount > 0 && !hasInfiniteEnergy()) energyLosses.push({ label, amount: floorEnergy(amount), note });
-                if (note) eventNotes.push(note);
-            };
-            const gainEnergy = (label, amount, note = null) => {
-                if (amount > 0 && !hasInfiniteEnergy()) energyGains.push({ label, amount: floorEnergy(amount), note });
-                if (note) eventNotes.push(note);
-            };
-            // 毎月の回復・療養の方針は、退職判定のあとに増える（翌月の朝に回復するイメージ。月末の退職判定には入れない）
-            const regenGains = [];
-            const gainEnergyAfterJudge = (label, amount, note = null) => {
-                if (amount > 0 && !hasInfiniteEnergy()) regenGains.push({ label, amount: floorEnergy(amount), note });
-                if (note) eventNotes.push(note);
-            };
-            loseEnergy('営業', activityDrain.total);
-            loseEnergy('維持費', routeDrain);
-
-            // 見込案件：翌月へ持ち越す案件の行方（最後の月に残ったものは、気力を減らさずに終わる）
-            const brokenPipelines = state.month < getMaxMonths() ? rollPipelineCarry() : [];
-            if (state.month >= getMaxMonths()) state.pipelines = [];
-            brokenPipelines.forEach(b => loseEnergy('見込案件の破談', b.loss, lossNote(`${b.text}${b.loss > 0 ? `（気力-${b.loss}）` : ''}`)));
-
-            // 今月すでに確定した見込案件の成約（通期・通算には決まった時点で足してあるので、月の成績にだけ合流させる）
-            const pre = takeMonthPipe();
-            const newPipelines = [];
-            // 絶好調・腐りかけ・期の方針・選択イベントの倍率は、案件が生まれた月に見込額へ入れておく（契約が成立したら、画面に見えている見込額のまま計上する）
-            const addPipeline = (channel, amount, route = null) => {
+            // 絶好調・腐りかけ・期の方針・選択イベントの倍率は、案件が生まれた月に見込額へ入れておく（契約が成立したら、画面に見えている見込額のまま入る）
+            turn.addPipeline = (channel, amount, route = null) => {
                 const phoneMult = channel === 'phone' && evMods.phoneAmountRange ? randRange(evMods.phoneAmountRange[0], evMods.phoneAmountRange[1]) : 1;
                 const est = applyDealMultipliers(amount * phoneMult);
                 const item = createPipeline(channel, est.amount, route);
                 item.bornTag = est.tag;   // 生まれた月のレポートに出す（🔥絶好調 など）
-                newPipelines.push(item);
+                turn.newPipelines.push(item);
             };
+            // 成約1件を月次集計に反映（pushDeal はレポートの行、recordDeal は数字）
+            turn.pushDeal = (channel, amount, count, line) => {
+                turn.dealDetails.push(line);
+                turn.dealEvents.push({ channel, amount, count, line });
+            };
+            turn.recordDeal = (channel, amount) => {
+                if (amount < 0) turn.monthDeficitSum += amount;
+                turn.monthSales += amount;
+                turn.dealCounts[channel]++;
+                turn.dealSums[channel] += amount;
+                state.totalDeals++;
+                // 超絶ビッグディール：電話・Aランクの紹介で決まるたびに、次の当たりはさらに半分
+                if (isBigDealPolicy() && amount > 0 && channel !== 'event') {
+                    state.bigDealHits = (state.bigDealHits || 0) + 1;
+                    turn.eventNotes.push(gainNote(`💥 超絶ビッグディール成立！ たった1件で ${formatSignedAmount(amount)}`));
+                }
+            };
+            return turn;
+        }
 
-            let monthSales = pre.sales;
-            let referralPositiveDealsCount = pre.counts.referral;
-            const dealCounts = { phone: 0, referral: 0, dm: 0, ikkatsu: 0, event: 0 }; // 月次レポート用の経路別契約件数（赤字案件を含む。event は電話・紹介・DM・一括査定以外＝「その他」：選択イベントの成約など）
-            const dealSums = { phone: 0, referral: 0, dm: 0, ikkatsu: 0, event: 0 };   // 経路別の成約額の合計（実績の通期成績表用）
-            const dealDetails = [];
-            const dealEvents = []; // 結果画面のボード用（経路・金額・件数・表示文）
-            const newRoutesThisMonth = [];
+        // 1. 営業・紹介ルートの維持で減る気力と、翌月へ持ち越す見込案件の行方（最後の月に残ったものは、気力を減らさずに終わる）
+        function applyMonthUpkeep(turn) {
+            const { activityDrain, routeDrain, loseEnergy } = turn;
+            loseEnergy('営業', activityDrain.total);
+            loseEnergy('維持費', routeDrain);
+
+            const brokenPipelines = state.month < getMaxMonths() ? rollPipelineCarry() : [];
+            if (state.month >= getMaxMonths()) state.pipelines = [];
+            brokenPipelines.forEach(b => loseEnergy('見込案件の破談', b.loss, lossNote(`${b.text}${b.loss > 0 ? `（気力-${b.loss}）` : ''}`)));
+            turn.brokenPipelines = brokenPipelines;
+        }
+
+        // 今月すでに確定した見込案件の成約（通期・通算には決まった時点で足してあるので、月の成績にだけ合流させる）
+        function mergeSettledPipelines(turn) {
+            const { eventNotes, dealCounts, dealSums, dealDetails, dealEvents } = turn;
+            const pre = takeMonthPipe();
+            turn.monthSales = pre.sales;
+            turn.referralPositiveDealsCount = pre.counts.referral;
             for (const ch of Object.keys(pre.counts)) { dealCounts[ch] += pre.counts[ch]; dealSums[ch] += pre.sums[ch]; }
             // pre：演出で数字を積み上げない（もう通期に入っている）
             eventNotes.push(...pre.notes);
             if (pre.wins > 0) eventNotes.push(gainNote(`😊 粘り強い交渉が${pre.wins > 1 ? `${pre.wins}件` : ''}実った。胸の奥が熱くなる（気力+${pre.wins * PIPE_WIN_ENERGY}）`));
             if (pre.smallWins > 0) eventNotes.push(`📄 小さな契約${pre.smallWins > 1 ? `${pre.smallWins}件` : ''}の書類づくりに追われた。利益のわりに手間がかかり、気力は戻らなかった`);
             pre.lines.forEach(d => { dealDetails.push(d.line); dealEvents.push({ channel: 'pre', amount: d.amount, count: 1, line: d.line, pre: true }); });
+            turn.pre = pre;
+        }
 
-            // 成約1件を月次集計に反映
-            const pushDeal = (channel, amount, count, line) => {
-                dealDetails.push(line);
-                dealEvents.push({ channel, amount, count, line });
-            };
-            let monthDeficitSum = 0;   // 今月の赤字案件の合計（マイナス）。1%の気力が減る
-            const recordDeal = (channel, amount) => {
-                if (amount < 0) monthDeficitSum += amount;
-                monthSales += amount;
-                dealCounts[channel]++;
-                dealSums[channel] += amount;
-                state.totalDeals++;
-                // 超絶ビッグディール：電話・Aランクの紹介で決まるたびに、次の当たりはさらに半分
-                if (isBigDealPolicy() && amount > 0 && channel !== 'event') {
-                    state.bigDealHits = (state.bigDealHits || 0) + 1;
-                    eventNotes.push(gainNote(`💥 超絶ビッグディール成立！ たった1件で ${formatSignedAmount(amount)}`));
-                }
-            };
-
-            // 2. 新規電話営業（通常の当たり・小型の当たりの独立2枠抽選。同じ月に当たるたびに、その枠の次の確率が40%下がる）
+        // 2. 新規電話営業（通常の当たり・小型の当たりの独立2枠抽選。同じ月に当たるたびに、その枠の次の確率が40%下がる）
+        function runMonthPhoneSales(turn) {
+            const {
+                dailyPhone, stance, condProbMult, evMods, dealCounts, dealSums, newRoutesThisMonth, newPipelines, loseEnergy, addPipeline,
+                pushDeal, recordDeal
+            } = turn;
             const monthlyPhones = dailyPhone * WORKDAYS_PER_MONTH;
             if (state.totalPhoneCalls != null) state.totalPhoneCalls += monthlyPhones;
             if (monthlyPhones > 0) {
@@ -7775,28 +7780,22 @@
                 const phoneAmountLuck = randRange(PHONE_AMOUNT_LUCK_MIN, PHONE_AMOUNT_LUCK_MAX); // 隠し要素：今月の電話の数字の大きさ（1.0〜1.3倍。黒字だけ）
                 const phoneAmountPolicy = () => (evMods.phoneAmountRange ? randRange(evMods.phoneAmountRange[0], evMods.phoneAmountRange[1]) : 1);
                 const luckAmount = raw => (raw > 0 ? raw * phoneAmountLuck * phoneAmountPolicy() : raw);
+                // 当たり1件：見込案件になるか、その場で決まる
+                const settlePhoneHit = raw => {
+                    if (raw > 0 && shouldBecomePipeline('phone')) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); return; }
+                    const { amount, tag } = applyDealMultipliers(luckAmount(raw), stance);
+                    recordDeal('phone', amount);
+                    if (amount > 0) tryDeriveRouteFromPhoneDeal(newRoutesThisMonth);
+                    pushDeal('phone', amount, 1, formatDealLine('電話', amount, tag, '📞', '成約'));
+                };
                 const phoneProbMult = stance.probMult * condProbMult * phoneLuck * evMods.allProb * evMods.phoneProb * evMods.dealProb;
                 // 超絶ビッグディール：当たり ×0.01、当たるたびに次はさらに半分
                 const phoneDecay = stance.hitDecay * (isBigDealPolicy() ? POLICY_BIGDEAL_HIT_DECAY : 1);
                 const normalHits = drawPhoneHitsWithDecay(monthlyPhones, P_TEL, phoneProbMult * getBigDealProbMult(), phoneDecay);
 
-                for (let i = 0; i < normalHits; i++) {
-                    const raw = drawPhoneNormalDealAmount(stance.deficitRate);
-                    if (raw > 0 && shouldBecomePipeline('phone')) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
-                    const { amount, tag } = applyDealMultipliers(luckAmount(raw), stance);
-                    recordDeal('phone', amount);
-                    if (amount > 0) tryDeriveRouteFromPhoneDeal(newRoutesThisMonth);
-                    pushDeal('phone', amount, 1, formatDealLine('電話', amount, tag, '📞', '成約'));
-                }
+                for (let i = 0; i < normalHits; i++) settlePhoneHit(drawPhoneNormalDealAmount(stance.deficitRate));
                 const smallHits = drawPhoneHitsWithDecay(monthlyPhones, P_TEL_SMALL, phoneProbMult * getBigDealProbMult(), phoneDecay);
-                for (let i = 0; i < smallHits; i++) {
-                    const raw = drawPhoneSmallDealAmount();
-                    if (raw > 0 && shouldBecomePipeline('phone')) { addPipeline('phone', applyStanceAmount(raw * phoneAmountLuck, stance)); continue; }
-                    const { amount, tag } = applyDealMultipliers(luckAmount(raw), stance);
-                    recordDeal('phone', amount);
-                    if (amount > 0) tryDeriveRouteFromPhoneDeal(newRoutesThisMonth);
-                    pushDeal('phone', amount, 1, formatDealLine('電話', amount, tag, '📞', '成約'));
-                }
+                for (let i = 0; i < smallHits; i++) settlePhoneHit(drawPhoneSmallDealAmount());
             }
 
             const phonePipelines = newPipelines.length;   // 電話から見込案件が生まれた月は「成果なし」にしない
@@ -7810,8 +7809,11 @@
                 const loss = floorEnergy(applyEnergyDrainFactor(PHONE_NO_RESULT_PENALTY));
                 loseEnergy('成果なし', loss, lossNote(`${phoneNoResultText()}（気力-${loss}）`));
             }
+        }
 
-            // 3. 紹介営業 ＆ 休日飛込営業による新規ルート開拓
+        // 3. 紹介営業 ＆ 休日飛込営業による新規ルート開拓
+        function openMonthRoutes(turn) {
+            const { rank, dailyEmail, dailyDoor, routeProbMult, evMods, eventNotes, newRoutesThisMonth } = turn;
             const emailRoutes = dailyEmail > 0 ? drawBinomialHits(emailRouteTrials(dailyEmail), P_EMAIL_ROUTE * rollEmailRouteLuck() * ROUTE_GAIN_PROB_MULT * routeProbMult * evMods.allProb * evMods.routeGainProb) : 0;
             for (let i = 0; i < emailRoutes; i++) newRoutesThisMonth.push(createReferralRoute('紹介営業開拓', { email: true }));
             const doorRoutes = drawBinomialHits(dailyDoor * HOLIDAYS_PER_MONTH, P_DOOR_ROUTE * ROUTE_GAIN_PROB_MULT * routeProbMult * evMods.allProb * evMods.doorProb * evMods.routeGainProb);
@@ -7825,8 +7827,12 @@
                 newRoutesThisMonth.push(nr);
                 eventNotes.push(`🎁 役職ルート獲得（${src}）：新たな紹介ルート「${nr.name}」と繋がりました！`);
             }
+            Object.assign(turn, { emailRoutes, doorRoutes });
+        }
 
-            // 5. 役職別・反響DM連鎖イベント（2件目以降は前の確率×60%で継続抽選）。成約額はDMの曲線に、基本の電話と同じ「30%で基礎気力に応じた金額アップ」が掛かる
+        // 5. 役職別・反響DM連鎖イベント（2件目以降は前の確率×60%で継続抽選）。成約額はDMの曲線に、基本の電話と同じ「30%で基礎気力に応じた金額アップ」が掛かる
+        function runMonthDmLeads(turn) {
+            const { rank, condProbMult, evMods, eventNotes, addPipeline, pushDeal, recordDeal } = turn;
             const effDmHitProb = clamp(DM_HIT_PROB * condProbMult * evMods.allProb * evMods.dealProb, 0, 0.98);
             // 物件紹介動画がバズっている間は、反響DMが届きやすい（課長はDMなし）
             const buzzing = !!getLastingEffect('buzz') && rank.dmProb > 0;
@@ -7857,8 +7863,12 @@
                     ]));
                 }
             }
+            turn.effDmHitProb = effDmHitProb;
+        }
 
-            // 5.2 役職別・一括査定（届くたびに次の確率が -10%、届かなくなるまで続ける）。1件ごとに3%でその場で成約、7%で見込案件。金額はEランクの標準型（B）と同じ
+        // 5.2 役職別・一括査定（届くたびに次の確率が -10%、届かなくなるまで続ける）。1件ごとに3%でその場で成約、7%で見込案件。金額はEランクの標準型（B）と同じ
+        function runMonthIkkatsuLeads(turn) {
+            const { rank, condProbMult, evMods, addPipeline, pushDeal, recordDeal } = turn;
             let curIkkatsuProb = rank.ikkatsuProb || 0;
             let ikkatsuCount = 0;
             while (curIkkatsuProb >= 0.001 && Math.random() < curIkkatsuProb) {
@@ -7882,8 +7892,14 @@
                     pushDeal('ikkatsu', amount, 1, formatDealLine('一括査定', amount, tag, '📋', 'からまとまった'));
                 }
             }
+        }
 
-            // 5.5 選択イベントの結果（今月の案件・ルート・気力）
+        // 5.5 選択イベントの結果（今月の案件・ルート・気力）
+        function resolveMonthEvent(turn) {
+            const {
+                monthEvent, newLasting, eventNotes, newRoutesThisMonth, loseEnergy, gainEnergy, addRetireEvent, pushDeal, recordDeal,
+                effDmHitProb
+            } = turn;
             if (monthEvent && CHOICE_EVENTS[monthEvent.key]?.resolve) {
                 dealAmountBigMult = 1;   // 選択イベントの成約は ×150 しない
                 CHOICE_EVENTS[monthEvent.key].resolve(monthEvent.choice, monthEvent, {
@@ -7893,69 +7909,21 @@
                 });
                 dealAmountBigMult = isBigDealPolicy() ? POLICY_BIGDEAL_AMOUNT : 1;
             }
+        }
 
-            // 6. 保有中の紹介ルート（別箱）処理（今月新規取得分は翌月から稼働）
+        // 6. 保有中の紹介ルート（別箱）の1ヶ月（今月新規取得分は翌月から稼働）
+        function workMonthRoutes(turn) {
+            const { condProbMult, evMods, eventNotes, newRoutesThisMonth } = turn;
             const survivingRoutes = [];
             const overflowSpawnedRoutes = [];
             const routeHitProbMult = condProbMult * (state.awakeningActive ? 1.2 : 1.0) * evMods.allProb * evMods.dealProb * evMods.referralProb
                 * (ROUTE_HIT_RANK_MULT[state.rankIndex] ?? 1);   // 役職で箱の当たりやすさが変わる（社員×0.8・主任×0.9）
-
-            // 査定を返しきれなかった月：レポートに1行（数字は出さない）
-            if (appraisalPct < 100 && state.routes.length > 0) {
-                eventNotes.push(appraisalCapped
-                    ? (appraisalPct === 0
-                        ? '📄 気力が残っておらず、紹介元からの査定依頼にまったく手が回らなかった。紹介元との関係が冷えていく…'
-                        : '📄 気力が足りず、紹介元からの査定依頼をすべては返しきれなかった。紹介元の反応が少し鈍い…')
-                    : (appraisalPct === 0
-                        ? '📄 今月は紹介元からの査定依頼を返さなかった。紹介元との関係が冷えていく…'
-                        : '📄 今月は査定依頼をしぼって返した。紹介元の反応が少し鈍い…'));
-            }
+            noteAppraisalShortfall(turn);
             for (const route of state.routes) {
                 const g = ROUTE_GRADES[route.grade] || ROUTE_GRADES.E;
-                route.monthsHeld += 1;
-
-                // 案件出現2段階抽選：まず出現率（覚醒時1.2倍×コンディション倍率）を判定
                 const style = ROUTE_STYLES[getRouteStyleKey(route)];
-                let settledDeals = 0;   // その場で決まった件数（見込案件になったぶんは、契約が成立したときに親密度・実績へ入れる）
-                const hadDeal = Math.random() < clamp(g.hitProb * style.hitMult * routeHitProbMult * getBigDealRouteProbMult(route) * appraisalPct / 100, 0, 0.98);
-                if (hadDeal) {
-                    // 1件引くごとに、その金額に応じた確率でもう1件引ける（連続成約、最大50件）
-                    let dealNum = 0;
-                    let routeSum = 0;
-                    let lastTag = '';
-                    let drawAgain = true;
-                    let piped = 0;
-                    while (drawAgain && dealNum + piped < ROUTE_CHAIN_MAX_DEALS) {
-                        const routeRaw = drawRouteDealAmount(route.grade, getRouteStyleKey(route));
-                        const routeAmountMult = getRouteAmountMult(route.grade, getRouteStyleKey(route));
-                        // 1件目だけ、見込案件になることがある（連続成約の2件目からは、その場で決まる）
-                        if (dealNum + piped === 0 && routeRaw > 0 && shouldBecomePipeline('referral')) {
-                            piped = 1;
-                            const base = routeRaw * getRouteDiscountMult(route.id);
-                            addPipeline('referral', base * routeAmountMult, route);
-                            drawAgain = Math.random() < routeChainProb(route.grade, base) * getBigDealRouteProbMult(route);
-                            continue;
-                        }
-                        const { amount, tag } = applyDealMultipliers(routeRaw > 0 ? routeRaw * routeAmountMult * getRouteDiscountMult(route.id) : routeRaw);
-                        recordDeal('referral', amount);
-                        if (amount > 0) referralPositiveDealsCount++;
-                        dealNum++;
-                        routeSum += amount;
-                        lastTag = tag;
-                        route.dealsCount += 1;
-                        route.totalSales += amount;
-                        if (route.totalSales >= ACH_ROUTE_TOTAL) unlockAchievement('routeGold');
-                        // 連続成約の確率は ×0.8（D・Eは ×0.88）する前の金額で決める（件数の出方は変えず、数字だけ変える）
-                        // 超絶ビッグディール：連続成約も「次の当たり」なので ×0.01（決まるたびにさらに半分）。確率は ×150 する前の金額で決める
-                        drawAgain = Math.random() < routeChainProb(route.grade, amount > 0 ? amount / routeAmountMult / dealAmountBigMult : amount) * getBigDealRouteProbMult(route);
-                    }
-
-                    settledDeals = dealNum;
-                    const routeLabel = `${route.name}${route.revealed ? `[${g.label}]` : '[ランク不明]'}`;
-                    if (dealNum > 0) pushDeal('referral', routeSum, dealNum, dealNum > 1
-                        ? `🔁 紹介連続成約 ${routeLabel} ${dealNum}件：${amountHtml(formatSignedAmount(routeSum), routeSum)}`
-                        : formatRouteDealLine(routeLabel, routeSum, lastTag));
-                }
+                route.monthsHeld += 1;
+                const settledDeals = drawMonthRouteDeals(turn, route, g.hitProb * style.hitMult * routeHitProbMult);
 
                 // ランク判明判定：保有経過月数 + 累計取引件数 >= その箱の判明ターン数（4〜7）
                 let revealNoteIdx = -1;   // 今月ランクが分かったときの行（同じ月に消えたら、1行にまとめる）
@@ -7964,25 +7932,8 @@
                     revealNoteIdx = eventNotes.push(`🔍 紹介ルート「${route.name}」の実力が判明→【${g.label}・${style.label}（${style.jp}）】でした！`) - 1;
                 }
 
-                // 親密度の自然低下（（基礎低下値(10〜15) ＋ ランク加算）× 乱数(0.5〜2.0) × 0.9）
-                const decayBase = route.loyaltyDecay + (ROUTE_DECAY_GRADE_ADD[route.grade] || 0);
-                const loyaltyDecay = state.termPolicy === 'loyalty' ? POLICY_LOYALTY_DECAY_MULT : 1;   // 方針「紹介元を大切にする」
-                route.intimacy = round1(route.intimacy - decayBase * randRange(ROUTE_DECAY_RAND_MIN, ROUTE_DECAY_RAND_MAX) * ROUTE_DECAY_MULT * loyaltyDecay);
-                // 査定を捌かなかった分だけ、さらに下がる：(捌く% − 100%) × 30〜60
-                if (appraisalPct < 100) {
-                    route.intimacy = round1(route.intimacy + (appraisalPct / 100 - 1) * randRange(APPRAISAL_INTIMACY_RAND_MIN, APPRAISAL_INTIMACY_RAND_MAX));
-                }
-
-                // 取引発生時の親密度回復（ランクごとに +20／+10／回復なし）＆ 役職親密度回復（A30%・B40%・C〜E50%の確率で入る）
-                const hitGain = settledDeals > 0 ? rollRouteHitIntimacyGain(route.grade) : 0;
-                const rankBonusProb = Math.min(1, (ROUTE_RANK_BONUS_PROB[route.grade] ?? ROUTE_RANK_BONUS_PROB_DEFAULT)
-                    + (state.termPolicy === 'loyalty' ? POLICY_LOYALTY_INTIMACY_PROB_ADD : 0));
-                const rankGain = rank.intimacyBonus > 0 && Math.random() < rankBonusProb ? rank.intimacyBonus : 0;
-                const intimacyGain = hitGain + rankGain;
-                if (intimacyGain > 0) {
-                    const spawned = addRouteIntimacyAndCheckOverflow(route, intimacyGain, eventNotes, false);
-                    if (spawned) overflowSpawnedRoutes.push(spawned);
-                }
+                const spawned = updateMonthRouteIntimacy(turn, route, settledDeals);
+                if (spawned) overflowSpawnedRoutes.push(spawned);
 
                 if (route.intimacy <= 0) {
                     if (revealNoteIdx >= 0) {
@@ -8000,28 +7951,112 @@
             if (newRoutesThisMonth.length > 0) {
                 eventNotes.push(`🎉 今月、新たに ${newRoutesThisMonth.length}件の紹介ルートを開拓！（${newRoutesThisMonth.map(r => `${r.name}〈${r.source}〉`).join('、')}）`);
             }
+        }
 
-            // 今月生まれた見込案件（来月から「見込管理」で交渉できる）
-            if (newPipelines.length > 0) {
-                const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）${p.bornTag ? ' ' + p.bornTag : ''}`;
-                if (newPipelines.length <= 3) newPipelines.forEach(p => eventNotes.push(`💼 見込案件：${lineOf(p)}。来月、「見込管理」で交渉できます`));
-                else eventNotes.push(`💼 見込案件が ${newPipelines.length}件生まれた（見込額の合計 ${newPipelines.reduce((sum, p) => sum + getPipelineAmount(p), 0).toLocaleString()}万円）。来月、「見込管理」で交渉できます`);
+        // 査定を返しきれなかった月：レポートに1行（数字は出さない）
+        function noteAppraisalShortfall({ appraisalPct, appraisalCapped, eventNotes }) {
+            if (appraisalPct >= 100 || state.routes.length === 0) return;
+            eventNotes.push(appraisalCapped
+                ? (appraisalPct === 0
+                    ? '📄 気力が残っておらず、紹介元からの査定依頼にまったく手が回らなかった。紹介元との関係が冷えていく…'
+                    : '📄 気力が足りず、紹介元からの査定依頼をすべては返しきれなかった。紹介元の反応が少し鈍い…')
+                : (appraisalPct === 0
+                    ? '📄 今月は紹介元からの査定依頼を返さなかった。紹介元との関係が冷えていく…'
+                    : '📄 今月は査定依頼をしぼって返した。紹介元の反応が少し鈍い…'));
+        }
+
+        // 紹介ルート1本の、今月の案件。その場で決まった件数を返す（見込案件になったぶんは、契約が成立したときに親密度・実績へ入れる）
+        function drawMonthRouteDeals(turn, route, hitProb) {
+            const { appraisalPct, addPipeline, recordDeal, pushDeal } = turn;
+            // 案件出現2段階抽選：まず出現率（覚醒時1.2倍×コンディション倍率）を判定
+            if (Math.random() >= clamp(hitProb * getBigDealRouteProbMult(route) * appraisalPct / 100, 0, 0.98)) return 0;
+            // 1件引くごとに、その金額に応じた確率でもう1件引ける（連続成約、最大50件）
+            let dealNum = 0;
+            let routeSum = 0;
+            let lastTag = '';
+            let drawAgain = true;
+            let piped = 0;
+            while (drawAgain && dealNum + piped < ROUTE_CHAIN_MAX_DEALS) {
+                const routeRaw = drawRouteDealAmount(route.grade, getRouteStyleKey(route));
+                const routeAmountMult = getRouteAmountMult(route.grade, getRouteStyleKey(route));
+                // 1件目だけ、見込案件になることがある（連続成約の2件目からは、その場で決まる）
+                if (dealNum + piped === 0 && routeRaw > 0 && shouldBecomePipeline('referral')) {
+                    piped = 1;
+                    const base = routeRaw * getRouteDiscountMult(route.id);
+                    addPipeline('referral', base * routeAmountMult, route);
+                    drawAgain = Math.random() < routeChainProb(route.grade, base) * getBigDealRouteProbMult(route);
+                    continue;
+                }
+                const { amount, tag } = applyDealMultipliers(routeRaw > 0 ? routeRaw * routeAmountMult * getRouteDiscountMult(route.id) : routeRaw);
+                recordDeal('referral', amount);
+                if (amount > 0) turn.referralPositiveDealsCount++;
+                dealNum++;
+                routeSum += amount;
+                lastTag = tag;
+                route.dealsCount += 1;
+                route.totalSales += amount;
+                if (route.totalSales >= ACH_ROUTE_TOTAL) unlockAchievement('routeGold');
+                // 連続成約の確率は ×0.8（D・Eは ×0.88）する前の金額で決める（件数の出方は変えず、数字だけ変える）
+                // 超絶ビッグディール：連続成約も「次の当たり」なので ×0.01（決まるたびにさらに半分）。確率は ×150 する前の金額で決める
+                drawAgain = Math.random() < routeChainProb(route.grade, amount > 0 ? amount / routeAmountMult / dealAmountBigMult : amount) * getBigDealRouteProbMult(route);
             }
 
-            // 7. 基礎気力（上限）の成長判定（回復クランプ前に処理）
-            if (monthSales >= 1000) {
+            const g = ROUTE_GRADES[route.grade] || ROUTE_GRADES.E;
+            const routeLabel = `${route.name}${route.revealed ? `[${g.label}]` : '[ランク不明]'}`;
+            if (dealNum > 0) pushDeal('referral', routeSum, dealNum, dealNum > 1
+                ? `🔁 紹介連続成約 ${routeLabel} ${dealNum}件：${amountHtml(formatSignedAmount(routeSum), routeSum)}`
+                : formatRouteDealLine(routeLabel, routeSum, lastTag));
+            return dealNum;
+        }
+
+        // 紹介ルート1本の、今月の親密度の増減。あふれて新しいルートが生まれたら、それを返す
+        function updateMonthRouteIntimacy({ rank, appraisalPct, eventNotes }, route, settledDeals) {
+            // 親密度の自然低下（（基礎低下値(10〜15) ＋ ランク加算）× 乱数(0.5〜2.0) × 0.9）
+            const decayBase = route.loyaltyDecay + (ROUTE_DECAY_GRADE_ADD[route.grade] || 0);
+            const loyaltyDecay = state.termPolicy === 'loyalty' ? POLICY_LOYALTY_DECAY_MULT : 1;   // 方針「紹介元を大切にする」
+            route.intimacy = round1(route.intimacy - decayBase * randRange(ROUTE_DECAY_RAND_MIN, ROUTE_DECAY_RAND_MAX) * ROUTE_DECAY_MULT * loyaltyDecay);
+            // 査定を捌かなかった分だけ、さらに下がる：(捌く% − 100%) × 30〜60
+            if (appraisalPct < 100) {
+                route.intimacy = round1(route.intimacy + (appraisalPct / 100 - 1) * randRange(APPRAISAL_INTIMACY_RAND_MIN, APPRAISAL_INTIMACY_RAND_MAX));
+            }
+
+            // 取引発生時の親密度回復（ランクごとに +20／+10／回復なし）＆ 役職親密度回復（A30%・B40%・C〜E50%の確率で入る）
+            const hitGain = settledDeals > 0 ? rollRouteHitIntimacyGain(route.grade) : 0;
+            const rankBonusProb = Math.min(1, (ROUTE_RANK_BONUS_PROB[route.grade] ?? ROUTE_RANK_BONUS_PROB_DEFAULT)
+                + (state.termPolicy === 'loyalty' ? POLICY_LOYALTY_INTIMACY_PROB_ADD : 0));
+            const rankGain = rank.intimacyBonus > 0 && Math.random() < rankBonusProb ? rank.intimacyBonus : 0;
+            const intimacyGain = hitGain + rankGain;
+            return intimacyGain > 0 ? addRouteIntimacyAndCheckOverflow(route, intimacyGain, eventNotes, false) : null;
+        }
+
+        // 今月生まれた見込案件（来月から「見込管理」で交渉できる）
+        function noteNewPipelines(turn) {
+            const { eventNotes, newPipelines } = turn;
+            if (newPipelines.length === 0) return;
+            const lineOf = p => `${PIPE_CHANNELS[p.channel].label}から「${p.name}」（見込額 ${getPipelineAmount(p).toLocaleString()}万円）${p.bornTag ? ' ' + p.bornTag : ''}`;
+            if (newPipelines.length <= 3) newPipelines.forEach(p => eventNotes.push(`💼 見込案件：${lineOf(p)}。来月、「見込管理」で交渉できます`));
+            else eventNotes.push(`💼 見込案件が ${newPipelines.length}件生まれた（見込額の合計 ${newPipelines.reduce((sum, p) => sum + getPipelineAmount(p), 0).toLocaleString()}万円）。来月、「見込管理」で交渉できます`);
+        }
+
+        // 7. 基礎気力（上限）の成長判定（回復クランプ前に処理）
+        function growMonthBaseEnergy(turn) {
+            const { dailyPhone, stance, eventNotes } = turn;
+            if (turn.monthSales >= 1000) {
                 tryTriggerBaseEnergyUp(1, '月間1,000万円達成', eventNotes, BASE_ENERGY_UP_PROB);
             }
             if (dailyPhone >= 300 && stance.allowBaseUp) {
                 tryTriggerBaseEnergyUp(1, '1日300本以上架電', eventNotes, BASE_UP_PHONE_PROB);
             }
-            for (let c = 0; c < referralPositiveDealsCount; c++) {
+            for (let c = 0; c < turn.referralPositiveDealsCount; c++) {
                 tryTriggerBaseEnergyUp(1, '紹介ルート成約', eventNotes, BASE_UP_REFERRAL_PROB, BASE_UP_REFERRAL_AWAKEN_PROB);
             }
+        }
 
-            // 毎月の回復（退職判定のあと）：自然回復（上限の5%、体育会系は7%）＋計上（社員5%・主任3%・係長以上1%）
-            //   この2つは月次レポートには載せない（ゲージだけ動く）。初心（最初の6ターン +5）・課長（+5）はレポートに1行ずつ
-            gainEnergyAfterJudge('毎月の回復', calcNaturalRegen() + calcSalesRegen(monthSales));
+        // 毎月の回復（退職判定のあと）：自然回復（上限の5%、体育会系は7%）＋計上（社員5%・主任3%・係長以上1%）
+        //   この2つは月次レポートには載せない（ゲージだけ動く）。初心（最初の6ターン +5）・課長（+5）はレポートに1行ずつ
+        function addMonthRecovery(turn) {
+            const { gainEnergy, gainEnergyAfterJudge } = turn;
+            gainEnergyAfterJudge('毎月の回復', calcNaturalRegen() + calcSalesRegen(turn.monthSales));
             if (state.month <= BEGINNER_MONTHS) {
                 gainEnergyAfterJudge('初心', BEGINNER_GAIN, gainNote(`🔰 入社したころの気持ちを思い出して、もうひと踏ん張り（気力+${BEGINNER_GAIN}）`));
             }
@@ -8049,95 +8084,116 @@
                     '🎖 課の数字を見る目が変わってきた。自分の数字だけじゃない'
                 ])}（気力+${SUB_AWARENESS_GAIN}）`));
             }
+        }
 
-
-            // 8. 売上による気力回復＆月間目標達成／未達（連続未達加算）／0円・赤字ペナルティ
-            const target = rank.monthlyTarget;
+        // 8. 売上による気力回復＆月間目標達成／未達（連続未達加算）／0円・赤字ペナルティ
+        function judgeMonthTarget(turn) {
             const lastMonthAchieved = state.everAchievedTarget && state.consecutiveMissMonths === 0;
-            if (monthSales >= target) {
-                const achieveRegen = floorEnergy(state.baseEnergy * rank.achieveRegenPct / 100);
-                gainEnergy('目標達成', achieveRegen, gainNote(`${achieveFeeling(lastMonthAchieved, monthSales / target)}（気力+${achieveRegen}）`));
-                state.everAchievedTarget = true;
-                state.consecutiveMissMonths = 0;
-                state.achieveStreak += 1;
-                state.bestAchieveStreak = Math.max(state.bestAchieveStreak, state.achieveStreak);
-                // 反響DMが決め手の月：自分のレポートにだけ、本当の理由を残す（次の月の朝礼で褒められる。12ヶ月以内にもう褒められていたら、ここで1行だけ）
-                if (dealSums.dm > 0 && dealSums.dm * 2 >= monthSales) {
-                    if (canPraiseDmAt(state.month + 1)) {
-                        state.dmPraiseMonth = state.month + 1;
-                        eventNotes.push('✉ 今月の数字を作ったのは、回してもらった反響DMだった。たまたま、いいお客様に当たった');
-                    } else {
-                        eventNotes.push(pickVariedText('dmPraiseLine', [
-                            '✉ 決まったのは回ってきた反響DM。部長は「戦略の組み方がいい」と褒めてくれた',
-                            '✉ 反響DMが、たまたま決まった。「工夫すれば、数字は上がるんだよ」と、部長がみんなに話していた',
-                            '✉ 今月も反響DMに助けられた。まわりには「電話、すごいね」と言われた'
-                        ]));
-                    }
-                }
-            } else {
-                state.consecutiveMissMonths += 1;
-                state.termMissMonths += 1;
-                state.achieveStreak = 0;
-                const p = floorEnergy(applyEnergyDrainFactor(rank.missPenalty + state.consecutiveMissMonths));
-                if (p > 0) {
-                    loseEnergy('未達', p, lossNote(`${missFeeling(state.consecutiveMissMonths, lastMonthAchieved, monthSales / target)}（気力-${p}）`));
-                }
-                // 上司の電話チェック（社員のみ。体調不良で休んだ月は除く）
-                const planLockAtMonth = getPlanLock();
-                if (state.rankIndex === 0 && !state.noPhoneQuota && !isPhoneQuotaActive() && state.phoneQuotaMonth !== state.month + 1 && dailyPhone < PHONE_SCOLD_UNDER_DAILY && !(planLockAtMonth && planLockAtMonth.phone)
-                    && Math.random() < PHONE_SCOLD_PROB) {
-                    state.phoneQuotaMonth = state.month + 1;
-                    const sl = floorEnergy(applyEnergyDrainFactor(PHONE_SCOLD_LOSS));
-                    // 叱責の文は回数で変わる（1回目・2〜4回目・5回目以降）
-                    state.phoneScoldCount = (state.phoneScoldCount || 0) + 1;
-                    const scoldText = state.phoneScoldCount >= 5
-                        ? pickPhoneScoldTiredText()
-                        : (state.phoneScoldCount >= 2 ? pickVariedText('scold2', [
-                            '😠 また上司から「電話の本数が少ない！」と怒られた…',
-                            '😠 「今日、何本かけた？」——上司の問いに、答えられなかった…',
-                            '😠 上司に本数表を突きつけられた。「これで数字が出ると思ってるのか」…',
-                            '😠 朝礼のあとに呼び出され、「電話が少なすぎる」と注意された…'
-                          ]) : '😠 上司から「電話の本数が少ない！」と怒られた…');
-                    loseEnergy('電話本数', sl, lossNote(`${scoldText}来月は電話を1日${PHONE_QUOTA_MIN_DAILY}本以上かけないといけない（気力-${sl}）`));
-                }
-                // 0円の月は-5、赤字の月は -5 −（赤字額÷200）
-                if (monthSales <= 0) {
-                    const isDeficit = monthSales < 0;
-                    const raw = ZERO_MONTH_PENALTY + (isDeficit ? Math.floor(-monthSales / DEFICIT_PENALTY_PER_MAN) : 0);
-                    const zp = floorEnergy(applyEnergyDrainFactor(raw));
-                    loseEnergy(isDeficit ? '赤字' : '0円', zp, lossNote(`${isDeficit ? '🥶 赤字まで出してしまった…会社に合わせる顔がない' : zeroMonthText(dailyPhone > 0)}（気力-${zp}）`));
-                    const fireUpProb = state.awakeningActive ? FIRE_UP_AWAKEN_PROB : FIRE_UP_PROB;
-                    if (Math.random() < fireUpProb) {
-                        const fireText = pickVariedText('fireUp', [
-                            '🔥 このままじゃ終われない…もっと頑張る決心をした！',
-                            '🔥 空っぽの成績表を見て、逆に火がついた！',
-                            '🔥 悔しくて眠れなかった。明日から、やり返す！',
-                            '🔥 「見てろよ…」小さくつぶやいて、受話器を握り直した！'
-                        ]);
-                        gainEnergy('奮起', FIRE_UP_GAIN, gainNote(`${fireText}（気力+${FIRE_UP_GAIN}）`));
-                    }
+            if (turn.monthSales >= turn.target) applyMonthAchieved(turn, lastMonthAchieved);
+            else applyMonthMissed(turn, lastMonthAchieved);
+        }
+
+        // 月間目標を達成した月
+        function applyMonthAchieved({ rank, target, monthSales, dealSums, gainEnergy, eventNotes }, lastMonthAchieved) {
+            const achieveRegen = floorEnergy(state.baseEnergy * rank.achieveRegenPct / 100);
+            gainEnergy('目標達成', achieveRegen, gainNote(`${achieveFeeling(lastMonthAchieved, monthSales / target)}（気力+${achieveRegen}）`));
+            state.everAchievedTarget = true;
+            state.consecutiveMissMonths = 0;
+            state.achieveStreak += 1;
+            state.bestAchieveStreak = Math.max(state.bestAchieveStreak, state.achieveStreak);
+            // 反響DMが決め手の月：自分のレポートにだけ、本当の理由を残す（次の月の朝礼で褒められる。12ヶ月以内にもう褒められていたら、ここで1行だけ）
+            if (dealSums.dm > 0 && dealSums.dm * 2 >= monthSales) {
+                if (canPraiseDmAt(state.month + 1)) {
+                    state.dmPraiseMonth = state.month + 1;
+                    eventNotes.push('✉ 今月の数字を作ったのは、回してもらった反響DMだった。たまたま、いいお客様に当たった');
+                } else {
+                    eventNotes.push(pickVariedText('dmPraiseLine', [
+                        '✉ 決まったのは回ってきた反響DM。部長は「戦略の組み方がいい」と褒めてくれた',
+                        '✉ 反響DMが、たまたま決まった。「工夫すれば、数字は上がるんだよ」と、部長がみんなに話していた',
+                        '✉ 今月も反響DMに助けられた。まわりには「電話、すごいね」と言われた'
+                    ]));
                 }
             }
+        }
 
+        // 未達の月（連続未達ほど気力が減る）
+        function applyMonthMissed(turn, lastMonthAchieved) {
+            const { rank, target, monthSales, loseEnergy } = turn;
+            state.consecutiveMissMonths += 1;
+            state.termMissMonths += 1;
+            state.achieveStreak = 0;
+            const p = floorEnergy(applyEnergyDrainFactor(rank.missPenalty + state.consecutiveMissMonths));
+            if (p > 0) {
+                loseEnergy('未達', p, lossNote(`${missFeeling(state.consecutiveMissMonths, lastMonthAchieved, monthSales / target)}（気力-${p}）`));
+            }
+            scoldForFewCalls(turn);
+            if (monthSales <= 0) applyZeroMonthPenalty(turn);
+        }
+
+        // 上司の電話チェック（社員のみ。体調不良で休んだ月は除く）
+        function scoldForFewCalls({ dailyPhone, loseEnergy }) {
+            const planLockAtMonth = getPlanLock();
+            const exempt = state.rankIndex !== 0 || state.noPhoneQuota || isPhoneQuotaActive() || state.phoneQuotaMonth === state.month + 1
+                || dailyPhone >= PHONE_SCOLD_UNDER_DAILY || (planLockAtMonth && planLockAtMonth.phone);
+            if (exempt || Math.random() >= PHONE_SCOLD_PROB) return;
+            state.phoneQuotaMonth = state.month + 1;
+            const sl = floorEnergy(applyEnergyDrainFactor(PHONE_SCOLD_LOSS));
+            // 叱責の文は回数で変わる（1回目・2〜4回目・5回目以降）
+            state.phoneScoldCount = (state.phoneScoldCount || 0) + 1;
+            const scoldText = state.phoneScoldCount >= 5
+                ? pickPhoneScoldTiredText()
+                : (state.phoneScoldCount >= 2 ? pickVariedText('scold2', [
+                    '😠 また上司から「電話の本数が少ない！」と怒られた…',
+                    '😠 「今日、何本かけた？」——上司の問いに、答えられなかった…',
+                    '😠 上司に本数表を突きつけられた。「これで数字が出ると思ってるのか」…',
+                    '😠 朝礼のあとに呼び出され、「電話が少なすぎる」と注意された…'
+                  ]) : '😠 上司から「電話の本数が少ない！」と怒られた…');
+            loseEnergy('電話本数', sl, lossNote(`${scoldText}来月は電話を1日${PHONE_QUOTA_MIN_DAILY}本以上かけないといけない（気力-${sl}）`));
+        }
+
+        // 0円の月は-5、赤字の月は -5 −（赤字額÷200）
+        function applyZeroMonthPenalty({ monthSales, dailyPhone, loseEnergy, gainEnergy }) {
+            const isDeficit = monthSales < 0;
+            const raw = ZERO_MONTH_PENALTY + (isDeficit ? Math.floor(-monthSales / DEFICIT_PENALTY_PER_MAN) : 0);
+            const zp = floorEnergy(applyEnergyDrainFactor(raw));
+            loseEnergy(isDeficit ? '赤字' : '0円', zp, lossNote(`${isDeficit ? '🥶 赤字まで出してしまった…会社に合わせる顔がない' : zeroMonthText(dailyPhone > 0)}（気力-${zp}）`));
+            const fireUpProb = state.awakeningActive ? FIRE_UP_AWAKEN_PROB : FIRE_UP_PROB;
+            if (Math.random() < fireUpProb) {
+                const fireText = pickVariedText('fireUp', [
+                    '🔥 このままじゃ終われない…もっと頑張る決心をした！',
+                    '🔥 空っぽの成績表を見て、逆に火がついた！',
+                    '🔥 悔しくて眠れなかった。明日から、やり返す！',
+                    '🔥 「見てろよ…」小さくつぶやいて、受話器を握り直した！'
+                ]);
+                gainEnergy('奮起', FIRE_UP_GAIN, gainNote(`${fireText}（気力+${FIRE_UP_GAIN}）`));
+            }
+        }
+
+        // 数字が上がっている人のひと言・赤字案件の痛手・翌月のコンディション判定に使う今月の結果
+        function noteMonthAftermath(turn) {
+            const { rank, target, eventNotes, newRoutesThisMonth, loseEnergy, pre } = turn;
             // 数字が上がっている人のひと言（気力も数字も変わらない）
             const topTalk = takeTopTalkLine(newRoutesThisMonth.length > 0);
             if (topTalk) eventNotes.push(topTalk);
 
             // 赤字案件：赤字額（月の合計）の1%の気力が減る（端数は切り捨て）
-            if (monthDeficitSum < 0) {
-                const loss = floorEnergy(applyEnergyDrainFactor(-monthDeficitSum * DEFICIT_ENERGY_RATE));
+            if (turn.monthDeficitSum < 0) {
+                const loss = floorEnergy(applyEnergyDrainFactor(-turn.monthDeficitSum * DEFICIT_ENERGY_RATE));
                 if (loss > 0) loseEnergy('赤字案件', loss, lossNote(`💸 赤字案件の損失が重くのしかかる…（気力-${loss}）`));
             }
 
             // 9. コンディション：今月の結果を残しておき、翌月の始めに終了・継続の判定と抽選をする（「今月のコンディション」として伝える）
             state.pendingCondInput = {
-                achieved: monthSales >= target,
-                rate: target > 0 ? monthSales / target : 1,
-                termAchieved: state.termSales + monthSales - pre.sales >= rank.termTarget,
-                drewDeficit: monthDeficitSum < 0
+                achieved: turn.monthSales >= target,
+                rate: target > 0 ? turn.monthSales / target : 1,
+                termAchieved: state.termSales + turn.monthSales - pre.sales >= rank.termTarget,
+                drewDeficit: turn.monthDeficitSum < 0
             };
+        }
 
-            // 10. 日常イベント ＆ パワハラ／モラハライベント（悪いイベントの確率は役職が上がるほど下がる。課長は「課員のトラブル」も加わる）
+        // 10. 日常イベント ＆ パワハラ／モラハライベント（悪いイベントの確率は役職が上がるほど下がる。課長は「課員のトラブル」も加わる）
+        function rollMonthDailyEvents(turn) {
+            const { rank, energyLosses, loseEnergy, gainEnergy, addRetireEvent } = turn;
             const goodEvtProb = state.awakeningActive ? GOOD_EVENT_PROB * 2 : GOOD_EVENT_PROB;
             const badPool = BAD_EVENTS;
             // 「課長の機嫌が悪い」効果（旧イベント「課長からのDM案件」の名残。途中のセーブで残っている間だけ）は、パワハラだけ発生率×3
@@ -8174,24 +8230,31 @@
             }
             // 課が未達だった（課長のみ）：自分の月の数字（月間目標比）が低いほど起きやすい。月末に気力-50
             const teamMult = getLastingEffect('teamBond') ? TEAM_BOND_MULT : (getLastingEffect('teamHole') ? TEAM_HOLE_MULT : 1);
-            if (state.rankIndex === 4 && Math.random() < getSectionMissProb(monthSales / rank.monthlyTarget) * teamMult) {
+            if (state.rankIndex === 4 && Math.random() < getSectionMissProb(turn.monthSales / rank.monthlyTarget) * teamMult) {
                 const loss = floorEnergy(applyEnergyDrainFactor(SECTION_MISS_LOSS));
                 loseEnergy('課の未達', loss, lossNote(`📉 課が未達だった…部長に詰められ、課員のフォローにも追われた（気力-${loss}）`));
                 addRetireEvent('section', loss);
             }
+        }
 
-            // 11. 全社ランキング計算＆単月トップ10の表彰（気力+30、さらに12%で基礎気力+1）
+        // 11. 全社ランキング計算＆単月トップ10の表彰（気力+30、さらに12%で基礎気力+1）
+        function rankMonthSales(turn) {
+            const { eventNotes, gainEnergy } = turn;
             updateStaffCount();   // 今月の全社の営業数（入社・退職。通知はしない）
-            const monthOrgRank = calcMonthlyOrgRank(monthSales);
+            const monthOrgRank = calcMonthlyOrgRank(turn.monthSales);
             if (monthOrgRank < state.bestMonthRank) state.bestMonthRank = monthOrgRank;
-            if (monthSales > state.bestMonthSales) state.bestMonthSales = monthSales;
+            if (turn.monthSales > state.bestMonthSales) state.bestMonthSales = turn.monthSales;
             if (monthOrgRank <= 10) {
                 state.lastTop10Month = state.month;   // 好調期のイベント用
                 gainEnergy('表彰', MONTH_TOP10_GAIN, gainNote(`🏅 全社単月 ${monthOrgRank}位（トップ10入賞）！ 表彰で気力 +${MONTH_TOP10_GAIN} 回復！`));
                 tryTriggerBaseEnergyUp(1, '単月全社トップ10入賞', eventNotes, MONTH_TOP10_BASE_UP_PROB);
             }
+            turn.monthOrgRank = monthOrgRank;
+        }
 
-            // 続くイベントの気力の増減（教育係・炎上・地面師のニュース）
+        // 続くイベントの気力の増減（教育係・炎上・地面師のニュース）
+        function applyLastingEventEnergy(turn) {
+            const { eventNotes, loseEnergy, gainEnergy, addRetireEvent } = turn;
             // 新人の教育係：毎月気力-3（月末）
             if (getLastingEffect('mentor')) {
                 const loss = floorEnergy(applyEnergyDrainFactor(MENTOR_MONTHLY_LOSS));
@@ -8224,6 +8287,11 @@
                 }
                 else eventNotes.push('📰 あの地主は本物だったらしい。他社が大きな取引をまとめたと聞いた…');
             }
+        }
+
+        // 退職判定：月初めの気力 − 減る分 ＋ その月の出来事で増える分（毎月の回復・療養は入れない）。マイナスなら退職の抽選
+        function judgeMonthRetire(turn) {
+            const { retireEvents, energyAtStart, energyLosses, energyGains, regenGains, addRetireEvent, brokenPipelines, pre } = turn;
             // 見込案件の破談の痛手も、退職の理由の候補にする
             if (pre.maxLoss > 0) addRetireEvent('broken', pre.maxLoss, '', true);
             brokenPipelines.forEach(b => { if (b.loss > 0) addRetireEvent('broken', b.loss, b.text, true); });
@@ -8232,7 +8300,6 @@
             // 転職に心が揺れている間の退職は「転職を決意して退職」（ほかの悪いイベントがないとき）
             if (!retireBadEvent && getLastingEffect('headhunt')) retireBadEvent = { key: 'headhunt', loss: 0 };
 
-            // 退職判定：月初めの気力 − 減る分 ＋ その月の出来事で増える分（毎月の回復・療養は入れない）。マイナスなら退職の抽選
             const lossTotal = energyLosses.reduce((sum, x) => sum + x.amount, 0);
             const gainTotal = energyGains.reduce((sum, x) => sum + x.amount, 0);
             const energyAtMonthEnd = energyAtStart - lossTotal;   // 減る分だけを反映した気力（演出用）
@@ -8251,10 +8318,18 @@
                 lossNote(`😵 気力の限界を越えて働いた…（退職確率 ${formatRetirePct(retireChance)}）`),
                 retiredAtMonthEnd ? lossNote('・・・ 🚪 退職を決めた。') : gainNote(retireSurvivalText(surviveGain))
             ] : [];
-            // 気を引き締めた：退職判定のあと（毎月の回復まで足した）気力が上限の30%以下なら、30%で気力+15（退職した月は起きない）
+            Object.assign(turn, {
+                retireBadEvent, lossTotal, gainTotal, energyNet, overDeficit, retireChance, retiredAtMonthEnd, lateGains, surviveGain,
+                regenAfterJudge, overNotes
+            });
+        }
+
+        // 気を引き締めた：退職判定のあと（毎月の回復まで足した）気力が上限の30%以下なら、30%で気力+15（退職した月は起きない）
+        function tightenAfterJudge(turn) {
+            const { target, eventNotes, energyNet, retiredAtMonthEnd, lateGains, surviveGain, regenAfterJudge } = turn;
             const energyAfterJudge = Math.min(state.baseEnergy, Math.max(0, energyNet) + surviveGain + regenAfterJudge);
             if (!retiredAtMonthEnd && !hasInfiniteEnergy() && energyAfterJudge <= state.baseEnergy * TIGHTEN_UNDER_RATE && Math.random() < TIGHTEN_PROB) {
-                const tightenText = monthSales >= target
+                const tightenText = turn.monthSales >= target
                     ? `${pickVariedText('tightenAchieved', [
                         '💪 数字は出たけど、体はもう限界…気を引き締め直した！',
                         '💪 目標には届いた。でも、息が上がっている…ペースを整え直した！',
@@ -8271,6 +8346,11 @@
                 lateGains.push({ label: '引き締め', amount: TIGHTEN_GAIN, note: tightenNote });
                 eventNotes.push(tightenNote);
             }
+        }
+
+        // 続く効果を締めて、翌月初めの気力を決める
+        function closeMonthEnergy(turn) {
+            const { newLasting, eventNotes, dealCounts, energyNet, retiredAtMonthEnd, lateGains } = turn;
             // 続く効果を1ヶ月ぶん進めて、終わったものを締める（電話縛りの順位・教育係の基礎気力アップは、上限の計算より先）
             if (!retiredAtMonthEnd) {
                 settleLastingEffects({ eventNotes, phoneDeals: dealCounts.phone });
@@ -8295,22 +8375,29 @@
                     overflowNotes.push(gainNote('✨ 心の余裕が器を広げた！（基礎気力+1）'));
                 }
             }
+            Object.assign(turn, { lateGainTotal, overflowNotes });
+        }
 
-            // 累計・履歴更新
-            state.termSales += monthSales - pre.sales;   // 見込案件の成約は、決まった時点で足してある
+        // 累計・履歴・実績の更新
+        function recordMonthHistory(turn) {
+            const {
+                target, dailyPhone, dailyEmail, dailyDoor, energyAtStart, dealCounts, dealSums, newRoutesThisMonth, pre, emailRoutes,
+                doorRoutes, monthOrgRank, lossTotal, gainTotal, lateGainTotal
+            } = turn;
+            state.termSales += turn.monthSales - pre.sales;   // 見込案件の成約は、決まった時点で足してある
             state.termMonthsElapsed += 1;
             state.termRank = calcTermOrgRank(state.termSales, state.termMonthsElapsed);
-            state.totalCareerSales += monthSales - pre.sales;
+            state.totalCareerSales += turn.monthSales - pre.sales;
             state.history.push({
                 month: state.month,
-                sales: monthSales,
+                sales: turn.monthSales,
                 energy: Math.max(0, state.energy),
                 baseEnergy: state.baseEnergy,
                 rank: monthOrgRank,
                 deals: dealCounts.phone + dealCounts.referral + dealCounts.dm + dealCounts.ikkatsu + dealCounts.event,
                 counts: { ...dealCounts },          // 経路別の契約件数
                 sums: { ...dealSums },              // 経路別の成約額
-                achieved: monthSales >= target,     // 月間目標を達成したか
+                achieved: turn.monthSales >= target,     // 月間目標を達成したか
                 ri: state.rankIndex,                // その月の役職（停滞の判定に使う）
                 target,                             // その月の月間目標
                 act: { phone: dailyPhone, email: dailyEmail, door: dailyDoor },   // その月の営業量（1日あたり）
@@ -8321,9 +8408,16 @@
             });
             // 実績：単月の数字・契約件数・順位、紹介ルートの数・基礎気力など（初めて手に入れた二つ名はレポートの最後に出す）
             checkMonthAchievements(state.history[state.history.length - 1]);
+        }
 
+        // 月次レポート（イベント下の成績と、経路別の契約件数）を書く
+        function writeMonthReport(turn) {
+            const {
+                rank, target, energyLosses, energyGains, eventNotes, dealCounts, dealDetails, dealEvents, monthOrgRank, retiredAtMonthEnd,
+                lateGains, overNotes, overflowNotes
+            } = turn;
             // 月の成績がレポートに出るタイミングで、効果音と「先月順位」を更新する
-            const monthSfx = monthSales >= 1000 ? sfxJackpot : (monthSales >= target ? sfxSuccess : (monthSales <= 0 ? sfxWarning : sfxClick));
+            const monthSfx = turn.monthSales >= 1000 ? sfxJackpot : (turn.monthSales >= target ? sfxSuccess : (turn.monthSales <= 0 ? sfxWarning : sfxClick));
             const onMonthSummary = () => {
                 monthSfx();
                 document.getElementById('txtLastRankBadge').textContent = `先月順位: ${monthOrgRank}位`;
@@ -8356,17 +8450,24 @@
             // 月次ログ出力（イベント下のレポート：成績と経路別の契約件数）
             const reportCard = addLogEntry({
                 title: `${formatCareerDate(state.month)}（${state.month}ヶ月目・${rank.name}）`,
-                badge: `${monthSales.toLocaleString()}万円/単月${monthOrgRank}位`,
-                badgeType: monthSales >= target ? 'emerald' : (monthSales > 0 ? 'sky' : 'rose'),
+                badge: `${turn.monthSales.toLocaleString()}万円/単月${monthOrgRank}位`,
+                badgeType: turn.monthSales >= target ? 'emerald' : (turn.monthSales > 0 ? 'sky' : 'rose'),
                 kind: 'month',
                 deals: reportDeals,
                 events: orderedNotes,
-                meta: `成績${amountHtml(`${monthSales.toLocaleString()}万円`, monthSales)}/契約件数：電話${dealCounts.phone}件、紹介${dealCounts.referral}件、ＤＭ${dealCounts.dm}件、一括査定${dealCounts.ikkatsu}件、その他${dealCounts.event}件`
+                meta: `成績${amountHtml(`${turn.monthSales.toLocaleString()}万円`, turn.monthSales)}/契約件数：電話${dealCounts.phone}件、紹介${dealCounts.referral}件、ＤＭ${dealCounts.dm}件、一括査定${dealCounts.ikkatsu}件、その他${dealCounts.event}件`
             });
+            Object.assign(turn, { onMonthSummary, orderedNotes, reportCard });
+        }
 
-
-            // 12. ゲージ演出（減る → 増える → マイナスなら退職の抽選 → 気を引き締めた）のあとで、退職・通期査定・翌月へ
-            // 自動セーブは演出の前に行う（演出中に閉じても、この月の結果のまま再開する）
+        // 12. ゲージ演出（減る → 増える → マイナスなら退職の抽選 → 気を引き締めた）のあとで、退職・通期査定・翌月へ
+        // 自動セーブは演出の前に行う（演出中に閉じても、この月の結果のまま再開する）
+        function playMonthResult(turn) {
+            const {
+                target, dailyPhone, dailyEmail, dailyDoor, activityDrain, routeDrain, condAtStart, routeCountAtStart, quotaAtStart,
+                energyAtStart, energyLosses, energyGains, dealCounts, dealEvents, pre, monthOrgRank, overDeficit, retireChance,
+                retiredAtMonthEnd, lateGains, overNotes, overflowNotes, onMonthSummary, orderedNotes, reportCard
+            } = turn;
             if (retiredAtMonthEnd) {
                 state.gameOver = true;
                 recordFiveYearIfEligible({ quiet: true });
@@ -8379,30 +8480,74 @@
                 start: energyAtStart, losses: energyLosses, gains: energyGains, lateGains: retiredAtMonthEnd ? [] : lateGains, tail: overflowNotes, retired: retiredAtMonthEnd,
                 over: overDeficit > 0 ? { deficit: overDeficit, chanceText: formatRetirePct(retireChance), notes: overNotes } : null,
                 deals: dealEvents, notes: orderedNotes, card: reportCard, onSummary: onMonthSummary,
-                termFrom: state.termSales - monthSales + pre.sales, careerFrom: state.totalCareerSales - monthSales + pre.sales, preSales: pre.sales
+                termFrom: state.termSales - turn.monthSales + pre.sales, careerFrom: state.totalCareerSales - turn.monthSales + pre.sales, preSales: pre.sales
             }, () => {
                 if (retiredAtMonthEnd) {
                     state.energy = 0;
                     updateAllUI();
-                    const causeKey = getRetireCauseKey({ badEvent: retireBadEvent, activityDrain, routeDrain, routeCount: routeCountAtStart,
+                    const causeKey = getRetireCauseKey({ badEvent: turn.retireBadEvent, activityDrain, routeDrain, routeCount: routeCountAtStart,
                         losses: energyLosses, quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths,
-                        achieved: isBurnoutMonth(monthSales, target, monthOrgRank) });
-                    const byEvent = retireBadEvent && retireBadEvent.key === causeKey;
+                        achieved: isBurnoutMonth(turn.monthSales, target, monthOrgRank) });
+                    const byEvent = turn.retireBadEvent && turn.retireBadEvent.key === causeKey;
                     const ending = buildRetireEnding(causeKey,
                         { dailyPhone, dailyEmail, dailyDoor, routeCount: routeCountAtStart,
                           phoneDeals: dealCounts.phone, emailDeals: dealCounts.referral + dealCounts.dm,
                           quota: quotaAtStart, zeroStreak: getZeroSalesStreak(), missStreak: state.consecutiveMissMonths,
-                          deficit: monthDeficitSum < 0, doorMonths: getDoorStreak(),
-                          eventText: byEvent ? retireBadEvent.text || '' : '', fromPipe: !!(byEvent && retireBadEvent.pipe) },
+                          deficit: turn.monthDeficitSum < 0, doorMonths: getDoorStreak(),
+                          eventText: byEvent ? turn.retireBadEvent.text || '' : '', fromPipe: !!(byEvent && turn.retireBadEvent.pipe) },
                         condAtStart,
                         `（キャリア ${formatCareerDate(state.month)}・退職確率 ${formatRetirePct(retireChance)}）`,
-                        { agency: shouldUseRetireAgency(), own: isOwnRetireEnding(causeKey, retireBadEvent, condAtStart, monthSales) });
+                        { agency: shouldUseRetireAgency(), own: isOwnRetireEnding(causeKey, turn.retireBadEvent, condAtStart, turn.monthSales) });
                     showRetireEnding(ending);
                     return;
                 }
                 // 13. 通期（6ヶ月）査定判定 or 翌月へ（査定・イベントなどの画面が続くときは、タップしてから）
                 continueAfterMonth({ gate: true });
             });
+        }
+
+        function executeMonthTurn() {
+            if (!state.started || state.gameOver || energyAnimating || monthSwitch || pipeHold) return;
+            // 選択イベントが選ばれていなければ、先に選んでもらう
+            if (state.policyChoice) { openPolicyModal(); return; }
+            if (state.choiceEvent) { openChoiceEventModal(); return; }
+
+            const plan = getCurrentPlanInputs();
+            const activityDrain = calcPlanActivityDrain(plan.dailyPhone, plan.dailyEmail, plan.dailyDoor);
+            // 気力を越えた営業は基礎気力の1/3まで。それを超える営業活動は実行不可
+            if (activityDrain.total > getMaxAllowedActivityDrain() + 0.0001) {
+                sfxWarning();
+                showToast('気力を越えた営業は基礎気力の1/3までです。営業プランを減らしてください', 'rose');
+                return;
+            }
+
+            // 下の順番は、レポートの並びと乱数の引き方に関わるので入れ替えない
+            const turn = createMonthTurn(plan, activityDrain);
+            applyMonthUpkeep(turn);
+            mergeSettledPipelines(turn);
+            // 営業の結果
+            runMonthPhoneSales(turn);
+            openMonthRoutes(turn);
+            runMonthDmLeads(turn);
+            runMonthIkkatsuLeads(turn);
+            resolveMonthEvent(turn);
+            workMonthRoutes(turn);
+            noteNewPipelines(turn);
+            // 数字と出来事による、気力の増減
+            growMonthBaseEnergy(turn);
+            addMonthRecovery(turn);
+            judgeMonthTarget(turn);
+            noteMonthAftermath(turn);
+            rollMonthDailyEvents(turn);
+            rankMonthSales(turn);
+            applyLastingEventEnergy(turn);
+            // 月末の締め
+            judgeMonthRetire(turn);
+            tightenAfterJudge(turn);
+            closeMonthEnergy(turn);
+            recordMonthHistory(turn);
+            writeMonthReport(turn);
+            playMonthResult(turn);
         }
 
         // 月の始めに、先月の結果からコンディションの終了・継続を判定し、今月のコンディションを抽選する
@@ -9593,6 +9738,218 @@
             return list ? `💭 ${pickVariedText(`termFeel_${kind}`, list)}` : null;
         }
 
+        // ===== 通期査定（6ヶ月ごと） =====
+        // 通期ボーナス：全社1位で基礎気力+10（初回は確定、2回目50%・3回目25%…と1位の回数ごとに半分）、トップ10（1位を含む）で5%の基礎気力+3
+        function applyTermTop10Bonus(termRank, assessNotes) {
+            if (termRank > 10) return;
+            state.top10TermCount = (state.top10TermCount || 0) + 1;
+            let up10 = false;
+            if (termRank === 1) {
+                state.termFirstCount += 1;
+                const n = state.termFirstCount;
+                up10 = tryTriggerBaseEnergyUp(10, `通期全社1位（${n}回目）`, assessNotes, Math.pow(0.5, n - 1), n === 1 ? 1 : null);
+            }
+            const up3 = tryTriggerBaseEnergyUp(3, '通期全社トップ10入賞', assessNotes, TERM_TOP10_BONUS_PROB);
+            if (!up10 && !up3) assessNotes.push(`🏅 通期全社 ${termRank}位（トップ10入賞）を果たしました！`);
+        }
+
+        // 回復は上限（基礎気力）の割合。最終月の月間達成（翌月初めに役職ごとの割合で回復済み）と合算した割合で切り捨てる
+        // （例：社員は最終月達成＋通期達成で30%、さらに昇格で50%。係長は30%＋20%＋20%）
+        //   気力を上限の pct% ぶん回復し、増えた量を返す関数を作る
+        function createTermRecovery(rank) {
+            let recoveredPct = state.consecutiveMissMonths === 0 ? rank.achieveRegenPct : 0;
+            return pct => {
+                const before = floorEnergy(state.baseEnergy * recoveredPct / 100);
+                recoveredPct += pct;
+                const gain = floorEnergy(state.baseEnergy * recoveredPct / 100) - before;
+                addTermOverflow(state.energy + gain - state.baseEnergy);   // 上限からあふれた分は器へ（期の最後に基礎気力へ）
+                state.energy = Math.min(state.baseEnergy, state.energy + gain);
+                return gain;
+            };
+        }
+
+        // 昇格（社員→主任 / 主任→係長 / 係長→サブ）・降格・現状維持を決める
+        function judgeTermRank(review) {
+            const { rank, termSales, termRank, assessNotes } = review;
+            const promoDeals = getCurrentTermStats().deals;
+            const promoSalesOk = state.rankIndex < 3 && termSales >= rank.promoTarget;
+            if (promoSalesOk && promoDeals < PROMO_MIN_DEALS) {
+                review.feelKind = 'blocked';
+                // 昇格ラインの3倍以上・全社10位以内なのに件数で見送り：部長のひと言つきの専用の文
+                const bigButFew = termSales >= rank.promoTarget * PROMO_BLOCKED_BIG_MULT || (termRank != null && termRank <= PROMO_BLOCKED_BIG_RANK);
+                assessNotes.push(lossNote(bigButFew
+                    ? `📋 通期${termSales.toLocaleString()}万円・全社${termRank}位。それでも契約は${promoDeals}件。部長は「数字は見事だ。だが、一発だけでは役職は任せられない」と首を振った…（昇格には契約${PROMO_MIN_DEALS}件以上）`
+                    : `📋 昇格ラインは超えたが、通期の契約件数が${promoDeals}件で足りず（昇格には${PROMO_MIN_DEALS}件以上）、昇格は見送りになった…`));
+            }
+            if (promoSalesOk && promoDeals >= PROMO_MIN_DEALS) promoteAfterTerm(review, promoDeals);
+            else if (rank.canDemote) judgeTermDemotion(review);
+            else {
+                assessNotes.push(`社員は降格なし。次の通期で累計 ${rank.promoTarget.toLocaleString()}万円・契約${PROMO_MIN_DEALS}件以上を目指しましょう！`);
+                const r = rank.promoTarget > 0 ? termSales / rank.promoTarget : 0;
+                review.feelKind = review.feelKind || (termSales <= 0 ? 'staffZero' : (r < 0.5 ? 'staffLow' : (r < NEAR_MISS_LINE ? 'staffMid' : 'staffNear')));
+            }
+        }
+
+        // 昇格。主任で「通期3,500万以上・未達3回以下・契約12件以上」ならサブへ2段階昇格（係長・サブ両方の昇格の恩恵あり）
+        function promoteAfterTerm(review, promoDeals) {
+            const { rank, termSales, assessNotes, recoverEnergyByPct } = review;
+            const isTwoStep = state.rankIndex === 1
+                && termSales >= TWO_STEP_PROMO_SALES
+                && state.termMissMonths <= TWO_STEP_PROMO_MAX_MISS
+                && promoDeals >= TWO_STEP_PROMO_MIN_DEALS;
+            const fromRankIndex = state.rankIndex;
+            const nextRankIndex = fromRankIndex + (isTwoStep ? 2 : 1);
+            const nextRank = RANKS[nextRankIndex];
+            // 査定の気持ち用：前にもこの役職だったか（返り咲き）・今の役職に何ヶ月いたか
+            const wasHeldBefore = (state.experiencedPromoBonusRanks || []).includes(nextRankIndex);
+            const monthsInOldRank = state.month - (state.rankSinceMonth || 0);
+            state.rankIndex = nextRankIndex;
+            state.rankSinceMonth = state.month;
+            state.lastPromotion = { at: state.history.length, from: fromRankIndex, to: nextRankIndex };
+            if (Array.isArray(state.promotionLog)) state.promotionLog = [...state.promotionLog, state.lastPromotion];
+            if (state.promotionCount != null) state.promotionCount += 1;
+            review.title = isTwoStep ? `🎊 「${nextRank.name}」へ2段階昇格決定！` : `🎊 「${nextRank.name}」へ昇格決定！`;
+            review.feelKind = wasHeldBefore ? 'repromo' : (monthsInOldRank >= FEEL_LONG_RANK_MONTHS ? 'promoLong' : (isTwoStep ? 'promo2' : 'promo'));
+            review.feelVars = { oldRankIndex: fromRankIndex, career: formatCareerDate(state.month), inRank: formatMonthsSpan(monthsInOldRank) };
+            review.statusType = 'emerald';
+            if (state.phoneQuotaMonth === state.month + 1) {
+                state.phoneQuotaMonth = null;
+                assessNotes.push(gainNote(`😌 ${nextRank.name}に昇格して、上司の電話本数チェックから解放された`));
+            }
+            review.result = isTwoStep
+                ? { text: `2段階昇格（${rank.name} → ${nextRank.name}）`, badge: '🎊 2段階昇格' }
+                : { text: `昇格（${rank.name} → ${nextRank.name}）`, badge: '🎊 昇格' };
+            sfxJackpot();
+            if (isTwoStep) {
+                assessNotes.push(gainNote(`🚀 圧倒的な成績が認められ、${RANKS[nextRankIndex - 1].name}を飛ばして${nextRank.name}へ2段階昇格！`));
+            }
+
+            // 通過した役職ごとに昇格の恩恵（2段階昇格なら係長・サブの両方）
+            for (let ri = fromRankIndex + 1; ri <= nextRankIndex; ri++) {
+                const passedRank = RANKS[ri];
+                state.promoCount += 1;
+                // 昇格時基礎気力+10（確定。各役職につき初回の昇格時のみ）
+                if (!state.experiencedPromoBonusRanks.includes(ri)) {
+                    tryTriggerBaseEnergyUp(10, `${passedRank.name}へ初昇格`, assessNotes, 1, 1);
+                    state.experiencedPromoBonusRanks.push(ri);
+                }
+                // 昇格で上限の20%回復（毎回）
+                const promoGain = recoverEnergyByPct(PROMOTION_REGEN_PCT);
+                assessNotes.push(gainNote(`🎊 ${isTwoStep ? `${passedRank.name}への` : ''}昇格で気力 +${promoGain} 回復しました！`));
+            }
+        }
+
+        // 降格判定：50%未満で2段階降格(-25)、70%未満で1段階降格(-10)。主任は2段階降格なし（50%未満でも1段階降格）
+        // 課長は30%以下で1段階降格（-10）のみ
+        function judgeTermDemotion(review) {
+            const { rank, termSales, assessNotes } = review;
+            const rate = termSales / rank.termTarget;
+            const ratePct = (rate * 100).toFixed(1);
+            const oneLine = getDemoteLine(rank);
+            const twoLine = rank.demoteTwoLine === undefined ? DEMOTE_TWO_LINE : rank.demoteTwoLine;
+            const oneStep = { steps: 1, rawLoss: DEMOTE_ONE_STEP_LOSS, icon: '⚠' };
+            let demotion = twoLine !== null && isBelowDemoteLine(rank, rate, twoLine)
+                ? { steps: 2, rawLoss: DEMOTE_TWO_STEP_LOSS, icon: '💥' }
+                : (isBelowDemoteLine(rank, rate, oneLine) ? oneStep : null);
+            if (demotion && demotion.steps > state.rankIndex) demotion = oneStep;
+            if (demotion) { demoteAfterTerm(review, demotion, ratePct); return; }
+            assessNotes.push(`通期達成率 ${ratePct}%で「${rank.name}」の職位を維持しました。`);
+            const good = termSales >= rank.termTarget;
+            review.feelKind = review.feelKind || (state.rankIndex === 4 ? (good ? 'kachoKeep' : 'kachoLow') : (good ? 'keepGood' : 'keepLow'));
+        }
+
+        // 降格と、そのショック（腐りかけ）。社員に戻ったときはスランプを解く
+        function demoteAfterTerm(review, demotion, ratePct) {
+            const { rank, assessNotes } = review;
+            state.rankIndex = Math.max(0, state.rankIndex - demotion.steps);
+            state.rankSinceMonth = state.month;
+            state.lastDemotionAt = state.history.length;
+            state.demoteCount += 1;
+            if (rank === RANKS[4]) unlockAchievement('kachoDown');
+            const loss = floorEnergy(applyEnergyDrainFactor(demotion.rawLoss));
+            if (!hasInfiniteEnergy()) state.energy = state.energy - loss;
+            review.title = `${demotion.icon} ${demotion.steps}段階降格：${rank.name} → ${RANKS[state.rankIndex].name}`;
+            review.feelKind = demotion.steps >= 2 ? 'demote2' : (state.demoteCount >= 2 ? 'demoteAgain' : 'demote');
+            review.statusType = 'rose';
+            review.result = { text: `${demotion.steps}段階降格（${rank.name} → ${RANKS[state.rankIndex].name}）`, badge: `${demotion.icon} 降格` };
+            assessNotes.push(lossNote(`通期達成率 ${ratePct}%で降格ラインを下回り、${demotion.steps}段階降格（気力-${loss}）`));
+            if (state.formMode !== 'rotting' && Math.random() < ROTTING_ON_DEMOTION_PROB) {
+                state.formMode = 'rotting'; state.slumpMonths = 0; state.rottingMonths = 0;
+                // 来期のはじめ（期のスタート）に伝える。同じ月末にスランプになっていても、腐りかけに上書き
+                state.pendingModeNotes = [...(state.pendingModeNotes || []).filter(n => n !== SLUMP_START_NOTE),
+                    `🍂【腐りかけモード発動…】降格のショックで、心が腐りかけている…${ROTTING_RELEASE_HINT}`];
+            }
+            // 社員はスランプにならない：社員に降格したらスランプは解除（この月末に決まったばかりのスランプは、知らせずに取り消す）
+            if (state.rankIndex === 0 && state.formMode === 'slump') {
+                const justStarted = (state.pendingModeNotes || []).includes(SLUMP_START_NOTE);
+                state.formMode = 'normal'; state.slumpMonths = 0;
+                state.pendingModeNotes = (state.pendingModeNotes || []).filter(n => n !== SLUMP_START_NOTE);
+                if (!justStarted) assessNotes.push('☀ 社員に戻って肩の力が抜けたのか、スランプからは抜け出した');
+            }
+            sfxWarning();
+        }
+
+        // 営業本人の気持ちの種類を、全社トップ10・前の期との差で上書きする
+        function refineTermFeeling(review) {
+            const { termSales, termRank, prevTerm } = review;
+            // 全社トップ10に入った期（昇格・降格・件数で見送り以外）は、順位の気持ち
+            if (termRank != null && termRank <= 10 && !['promo', 'promo2', 'demote', 'demote2', 'blocked'].includes(review.feelKind)) {
+                review.feelKind = termRank !== 1 ? 'top' : ((state.termFirstCount || 0) >= 2 ? 'topFirstAgain' : 'topFirst');
+            }
+            if (['staffLow', 'staffMid', 'keepGood', 'keepLow', 'kachoKeep', 'kachoLow'].includes(review.feelKind)
+                && prevTerm && prevTerm.at < state.history.length && prevTerm.sales > 0) {
+                const diff = termSales - prevTerm.sales;
+                if (termSales >= prevTerm.sales * FEEL_TREND_UP && diff >= FEEL_TREND_MIN_DIFF) { review.feelKind = 'trendUp'; review.feelVars.diff = diff.toLocaleString(); }
+                else if (termSales <= prevTerm.sales * FEEL_TREND_DOWN && -diff >= FEEL_TREND_MIN_DIFF) { review.feelKind = 'trendDown'; review.feelVars.diff = (-diff).toLocaleString(); }
+            }
+        }
+
+        // 惜しくも昇格ライン（サブは課長査定ライン）に届かなかった（足りないのが1割以内）：50%で「来期こそは」と気持ちを入れ直し、上限の10%回復
+        //   気持ちを入れ直したら true
+        function encourageNearMiss({ rank, termSales, assessNotes, recoverEnergyByPct }) {
+            const isNearMiss = RANKS[state.rankIndex] === rank && state.rankIndex <= 3 && rank.promoTarget > 0
+                && termSales < rank.promoTarget && termSales >= rank.promoTarget * NEAR_MISS_LINE;
+            if (!isNearMiss || Math.random() >= NEAR_MISS_PROB) return false;
+            const gain = recoverEnergyByPct(NEAR_MISS_REGEN_PCT);
+            const lineName = state.rankIndex === 3 ? '課長査定ライン' : '昇格ライン';
+            const gapText = (rank.promoTarget - termSales).toLocaleString();
+            state.nearMissCount = (state.nearMissCount || 0) + 1;
+            const nearText = state.nearMissCount <= 1
+                ? `🔥 惜しくも${lineName}には届かなかった（あと${gapText}万円）。来期こそは——気持ちを入れ直した！`
+                : pickVariedText('nearMissAgain', [
+                    `🔥 また、${lineName}まであと${gapText}万円で届かなかった。次こそ、この差を埋めてみせる——歯を食いしばった！`,
+                    `🔥 今回も、${lineName}まであと${gapText}万円。あと一歩が、こんなに遠いとは。それでも、まだ折れない！`,
+                    `🔥 あと${gapText}万円——${lineName}は、もう手の届くところにある。来期こそ、つかみ取る！`
+                ]);
+            assessNotes.push(gainNote(`${nearText}${gain > 0 ? `気力 +${gain} 回復しました！` : ''}`));
+            return true;
+        }
+
+        // 降格で気力がマイナスになった場合：マイナス分÷基礎気力×4 の確率で退職、それ以外は踏み止まって0から
+        // 画面中央のウインドウで「・・・」を出し、退職ならそのままゲームオーバー画面、踏み止まれば査定結果へ
+        function playDemotionShock({ rank, termSales, termRank, assessNotes, title, statusType, result }) {
+            const deficit = -state.energy;
+            const chance = calcRetireChance(deficit);
+            const chanceText = formatRetirePct(chance);
+            const retired = Math.random() < chance;
+            state.energy = 0;
+            if (retired) state.gameOver = true;
+            updateAllUI();
+            playRetireSuspense('😵 降格のショックで…', `退職確率 ${chanceText}`, retired, () => {
+                if (retired) {
+                    const ending = buildRetireEnding('demotion', { title: title.replace(/^\S+\s+(?=\d)/, ''), from: rank.name, to: RANKS[state.rankIndex].name, steps: RANKS.indexOf(rank) - state.rankIndex }, state,
+                        `（キャリア ${formatCareerDate(state.month)}・退職確率 ${chanceText}）`, { own: true });
+                    showRetireEnding(ending);
+                    return;
+                }
+                assessNotes.push(lossNote(`😵 降格のショックで気力がマイナスに…（退職確率 ${chanceText}）`));
+                const surviveGain = registerRetireSurvival();
+                state.energy = Math.min(state.baseEnergy, state.energy + surviveGain);
+                assessNotes.push(gainNote(retireSurvivalText(surviveGain)));
+                showAssessmentResult(title, statusType, termSales, termRank, assessNotes, result);
+            });
+        }
+
         function evaluateHalfYear() {
             const rank = RANKS[state.rankIndex];
             const termSales = state.termSales;
@@ -9605,41 +9962,13 @@
             state.lastTermResult = { at: state.history.length, sales: termSales, rank: termRank, promoTarget: rank.promoTarget ?? null };
 
             const assessNotes = [];
-
-            // 通期ボーナス：全社1位で基礎気力+10（初回は確定、2回目50%・3回目25%…と1位の回数ごとに半分）、トップ10（1位を含む）で5%の基礎気力+3
-            let gotTop10 = false;
-            if (termRank <= 10) {
-                gotTop10 = true;
-                state.top10TermCount = (state.top10TermCount || 0) + 1;
-                let up10 = false;
-                if (termRank === 1) {
-                    state.termFirstCount += 1;
-                    const n = state.termFirstCount;
-                    up10 = tryTriggerBaseEnergyUp(10, `通期全社1位（${n}回目）`, assessNotes, Math.pow(0.5, n - 1), n === 1 ? 1 : null);
-                }
-                const up3 = tryTriggerBaseEnergyUp(3, '通期全社トップ10入賞', assessNotes, TERM_TOP10_BONUS_PROB);
-                const up = up10 || up3;
-                if (!up) {
-                    assessNotes.push(`🏅 通期全社 ${termRank}位（トップ10入賞）を果たしました！`);
-                }
-            }
+            applyTermTop10Bonus(termRank, assessNotes);
 
             // 実績：通期の数字・通期順位（初めて手に入れた二つ名は査定の結果に出す）
             checkTermAchievements(termSales, termRank);
             assessNotes.push(...takeAchievementNotes());
 
-            // 回復は上限（基礎気力）の割合。最終月の月間達成（翌月初めに役職ごとの割合で回復済み）と合算した割合で切り捨てる
-            // （例：社員は最終月達成＋通期達成で30%、さらに昇格で50%。係長は30%＋20%＋20%）
-            let recoveredPct = state.consecutiveMissMonths === 0 ? rank.achieveRegenPct : 0;
-            const recoverEnergyByPct = pct => {
-                const before = floorEnergy(state.baseEnergy * recoveredPct / 100);
-                recoveredPct += pct;
-                const gain = floorEnergy(state.baseEnergy * recoveredPct / 100) - before;
-                addTermOverflow(state.energy + gain - state.baseEnergy);   // 上限からあふれた分は器へ（期の最後に基礎気力へ）
-                state.energy = Math.min(state.baseEnergy, state.energy + gain);
-                return gain;
-            };
-
+            const recoverEnergyByPct = createTermRecovery(rank);
             // 通期目標達成で上限の20%回復
             if (termSales >= rank.termTarget) {
                 const gain = recoverEnergyByPct(TERM_ACHIEVE_REGEN_PCT);
@@ -9648,188 +9977,31 @@
 
             // サブで課長査定ライン（3,000万以上）達成 => 部長室・課長昇格最終査定面談へ
             if (state.rankIndex === 3 && termSales >= rank.promoTarget) {
-                pendingBossContext = { termSales, termRank, assessNotes, gotTop10, ...getBossPromotionChance(termSales) };
+                pendingBossContext = { termSales, termRank, assessNotes, ...getBossPromotionChance(termSales) };
                 updateAllUI();
                 openBossInterviewModal();
                 return;
             }
 
-            let title = '通期査定：現状維持';
-            let statusType = 'sky';
-            let result = { text: '現状維持', badge: '現状維持' };   // 実績（通期の成績表）用
-            let feelKind = null;   // 営業本人の気持ち（termFeelingText）の種類
-            let feelVars = {};
-
-            // 通常昇格判定（社員→主任 / 主任→係長 / 係長→サブ）
-            // 主任で「通期3,500万以上・未達3回以下・契約12件以上」ならサブへ2段階昇格（係長・サブ両方の昇格の恩恵あり）
-            const promoDeals = getCurrentTermStats().deals;
-            const promoSalesOk = state.rankIndex < 3 && termSales >= rank.promoTarget;
-            if (promoSalesOk && promoDeals < PROMO_MIN_DEALS) {
-                feelKind = 'blocked';
-                // 昇格ラインの3倍以上・全社10位以内なのに件数で見送り：部長のひと言つきの専用の文
-                const bigButFew = termSales >= rank.promoTarget * PROMO_BLOCKED_BIG_MULT || (termRank != null && termRank <= PROMO_BLOCKED_BIG_RANK);
-                assessNotes.push(lossNote(bigButFew
-                    ? `📋 通期${termSales.toLocaleString()}万円・全社${termRank}位。それでも契約は${promoDeals}件。部長は「数字は見事だ。だが、一発だけでは役職は任せられない」と首を振った…（昇格には契約${PROMO_MIN_DEALS}件以上）`
-                    : `📋 昇格ラインは超えたが、通期の契約件数が${promoDeals}件で足りず（昇格には${PROMO_MIN_DEALS}件以上）、昇格は見送りになった…`));
-            }
-            if (promoSalesOk && promoDeals >= PROMO_MIN_DEALS) {
-                const isTwoStep = state.rankIndex === 1
-                    && termSales >= TWO_STEP_PROMO_SALES
-                    && state.termMissMonths <= TWO_STEP_PROMO_MAX_MISS
-                    && promoDeals >= TWO_STEP_PROMO_MIN_DEALS;
-                const fromRankIndex = state.rankIndex;
-                const nextRankIndex = fromRankIndex + (isTwoStep ? 2 : 1);
-                const nextRank = RANKS[nextRankIndex];
-                // 査定の気持ち用：前にもこの役職だったか（返り咲き）・今の役職に何ヶ月いたか
-                const wasHeldBefore = (state.experiencedPromoBonusRanks || []).includes(nextRankIndex);
-                const monthsInOldRank = state.month - (state.rankSinceMonth || 0);
-                state.rankIndex = nextRankIndex;
-                state.rankSinceMonth = state.month;
-                state.lastPromotion = { at: state.history.length, from: fromRankIndex, to: nextRankIndex };
-                if (Array.isArray(state.promotionLog)) state.promotionLog = [...state.promotionLog, state.lastPromotion];
-                if (state.promotionCount != null) state.promotionCount += 1;
-                title = isTwoStep ? `🎊 「${nextRank.name}」へ2段階昇格決定！` : `🎊 「${nextRank.name}」へ昇格決定！`;
-                feelKind = wasHeldBefore ? 'repromo' : (monthsInOldRank >= FEEL_LONG_RANK_MONTHS ? 'promoLong' : (isTwoStep ? 'promo2' : 'promo'));
-                feelVars = { oldRankIndex: fromRankIndex, career: formatCareerDate(state.month), inRank: formatMonthsSpan(monthsInOldRank) };
-                statusType = 'emerald';
-                if (state.phoneQuotaMonth === state.month + 1) {
-                    state.phoneQuotaMonth = null;
-                    assessNotes.push(gainNote(`😌 ${nextRank.name}に昇格して、上司の電話本数チェックから解放された`));
-                }
-                result = isTwoStep
-                    ? { text: `2段階昇格（${rank.name} → ${nextRank.name}）`, badge: '🎊 2段階昇格' }
-                    : { text: `昇格（${rank.name} → ${nextRank.name}）`, badge: '🎊 昇格' };
-                sfxJackpot();
-                if (isTwoStep) {
-                    assessNotes.push(gainNote(`🚀 圧倒的な成績が認められ、${RANKS[nextRankIndex - 1].name}を飛ばして${nextRank.name}へ2段階昇格！`));
-                }
-
-                // 通過した役職ごとに昇格の恩恵（2段階昇格なら係長・サブの両方）
-                for (let ri = fromRankIndex + 1; ri <= nextRankIndex; ri++) {
-                    const passedRank = RANKS[ri];
-                    state.promoCount += 1;
-                    // 昇格時基礎気力+10（確定。各役職につき初回の昇格時のみ）
-                    if (!state.experiencedPromoBonusRanks.includes(ri)) {
-                        tryTriggerBaseEnergyUp(10, `${passedRank.name}へ初昇格`, assessNotes, 1, 1);
-                        state.experiencedPromoBonusRanks.push(ri);
-                    }
-                    // 昇格で上限の20%回復（毎回）
-                    const promoGain = recoverEnergyByPct(PROMOTION_REGEN_PCT);
-                    assessNotes.push(gainNote(`🎊 ${isTwoStep ? `${passedRank.name}への` : ''}昇格で気力 +${promoGain} 回復しました！`));
-                }
-            } else if (rank.canDemote) {
-                // 降格判定：50%未満で2段階降格(-25)、70%未満で1段階降格(-10)。主任は2段階降格なし（50%未満でも1段階降格）
-                // 課長は30%以下で1段階降格（-10）のみ
-                const rate = termSales / rank.termTarget;
-                const ratePct = (rate * 100).toFixed(1);
-                const oneLine = getDemoteLine(rank);
-                const twoLine = rank.demoteTwoLine === undefined ? DEMOTE_TWO_LINE : rank.demoteTwoLine;
-                const oneStep = { steps: 1, rawLoss: DEMOTE_ONE_STEP_LOSS, line: `${Math.round(oneLine * 100)}%`, icon: '⚠' };
-                let demotion = twoLine !== null && isBelowDemoteLine(rank, rate, twoLine)
-                    ? { steps: 2, rawLoss: DEMOTE_TWO_STEP_LOSS, line: `${Math.round(twoLine * 100)}%`, icon: '💥' }
-                    : (isBelowDemoteLine(rank, rate, oneLine) ? oneStep : null);
-                if (demotion && demotion.steps > state.rankIndex) demotion = oneStep;
-                if (demotion) {
-                    state.rankIndex = Math.max(0, state.rankIndex - demotion.steps);
-                    state.rankSinceMonth = state.month;
-                    state.lastDemotionAt = state.history.length;
-                    state.demoteCount += 1;
-                    if (rank === RANKS[4]) unlockAchievement('kachoDown');
-                    const loss = floorEnergy(applyEnergyDrainFactor(demotion.rawLoss));
-                    if (!hasInfiniteEnergy()) state.energy = state.energy - loss;
-                    title = `${demotion.icon} ${demotion.steps}段階降格：${rank.name} → ${RANKS[state.rankIndex].name}`;
-                    feelKind = demotion.steps >= 2 ? 'demote2' : (state.demoteCount >= 2 ? 'demoteAgain' : 'demote');
-                    statusType = 'rose';
-                    result = { text: `${demotion.steps}段階降格（${rank.name} → ${RANKS[state.rankIndex].name}）`, badge: `${demotion.icon} 降格` };
-                    assessNotes.push(lossNote(`通期達成率 ${ratePct}%で降格ラインを下回り、${demotion.steps}段階降格（気力-${loss}）`));
-                    if (state.formMode !== 'rotting' && Math.random() < ROTTING_ON_DEMOTION_PROB) {
-                        state.formMode = 'rotting'; state.slumpMonths = 0; state.rottingMonths = 0;
-                        // 来期のはじめ（期のスタート）に伝える。同じ月末にスランプになっていても、腐りかけに上書き
-                        state.pendingModeNotes = [...(state.pendingModeNotes || []).filter(n => n !== SLUMP_START_NOTE),
-                            `🍂【腐りかけモード発動…】降格のショックで、心が腐りかけている…${ROTTING_RELEASE_HINT}`];
-                    }
-                    // 社員はスランプにならない：社員に降格したらスランプは解除（この月末に決まったばかりのスランプは、知らせずに取り消す）
-                    if (state.rankIndex === 0 && state.formMode === 'slump') {
-                        const justStarted = (state.pendingModeNotes || []).includes(SLUMP_START_NOTE);
-                        state.formMode = 'normal'; state.slumpMonths = 0;
-                        state.pendingModeNotes = (state.pendingModeNotes || []).filter(n => n !== SLUMP_START_NOTE);
-                        if (!justStarted) assessNotes.push('☀ 社員に戻って肩の力が抜けたのか、スランプからは抜け出した');
-                    }
-                    sfxWarning();
-                } else {
-                    assessNotes.push(`通期達成率 ${ratePct}%で「${rank.name}」の職位を維持しました。`);
-                    const good = termSales >= rank.termTarget;
-                    feelKind = feelKind || (state.rankIndex === 4 ? (good ? 'kachoKeep' : 'kachoLow') : (good ? 'keepGood' : 'keepLow'));
-                }
-            } else {
-                assessNotes.push(`社員は降格なし。次の通期で累計 ${rank.promoTarget.toLocaleString()}万円・契約${PROMO_MIN_DEALS}件以上を目指しましょう！`);
-                const r = rank.promoTarget > 0 ? termSales / rank.promoTarget : 0;
-                feelKind = feelKind || (termSales <= 0 ? 'staffZero' : (r < 0.5 ? 'staffLow' : (r < NEAR_MISS_LINE ? 'staffMid' : 'staffNear')));
-            }
-            // 全社トップ10に入った期（昇格・降格・件数で見送り以外）は、順位の気持ち
-            if (termRank != null && termRank <= 10 && !['promo', 'promo2', 'demote', 'demote2', 'blocked'].includes(feelKind)) {
-                feelKind = termRank !== 1 ? 'top' : ((state.termFirstCount || 0) >= 2 ? 'topFirstAgain' : 'topFirst');
-            }
-            if (['staffLow', 'staffMid', 'keepGood', 'keepLow', 'kachoKeep', 'kachoLow'].includes(feelKind)
-                && prevTerm && prevTerm.at < state.history.length && prevTerm.sales > 0) {
-                const diff = termSales - prevTerm.sales;
-                if (termSales >= prevTerm.sales * FEEL_TREND_UP && diff >= FEEL_TREND_MIN_DIFF) { feelKind = 'trendUp'; feelVars.diff = diff.toLocaleString(); }
-                else if (termSales <= prevTerm.sales * FEEL_TREND_DOWN && -diff >= FEEL_TREND_MIN_DIFF) { feelKind = 'trendDown'; feelVars.diff = (-diff).toLocaleString(); }
-            }
-            let nearMissNoted = false;
-
-            // 惜しくも昇格ライン（サブは課長査定ライン）に届かなかった（足りないのが1割以内）：50%で「来期こそは」と気持ちを入れ直し、上限の10%回復
-            if (RANKS[state.rankIndex] === rank && state.rankIndex <= 3 && rank.promoTarget > 0
-                && termSales < rank.promoTarget && termSales >= rank.promoTarget * NEAR_MISS_LINE && Math.random() < NEAR_MISS_PROB) {
-                const gap = rank.promoTarget - termSales;
-                nearMissNoted = true;
-                const gain = recoverEnergyByPct(NEAR_MISS_REGEN_PCT);
-                const lineName = state.rankIndex === 3 ? '課長査定ライン' : '昇格ライン';
-                const gapText = gap.toLocaleString();
-                state.nearMissCount = (state.nearMissCount || 0) + 1;
-                const nearText = state.nearMissCount <= 1
-                    ? `🔥 惜しくも${lineName}には届かなかった（あと${gapText}万円）。来期こそは——気持ちを入れ直した！`
-                    : pickVariedText('nearMissAgain', [
-                        `🔥 また、${lineName}まであと${gapText}万円で届かなかった。次こそ、この差を埋めてみせる——歯を食いしばった！`,
-                        `🔥 今回も、${lineName}まであと${gapText}万円。あと一歩が、こんなに遠いとは。それでも、まだ折れない！`,
-                        `🔥 あと${gapText}万円——${lineName}は、もう手の届くところにある。来期こそ、つかみ取る！`
-                    ]);
-                assessNotes.push(gainNote(`${nearText}${gain > 0 ? `気力 +${gain} 回復しました！` : ''}`));
-            }
-
+            // 査定の結果。昇格・降格の判定が書き換える
+            const review = {
+                rank, termSales, termRank, prevTerm, assessNotes, recoverEnergyByPct,
+                title: '通期査定：現状維持',
+                statusType: 'sky',
+                result: { text: '現状維持', badge: '現状維持' },   // 実績（通期の成績表）用
+                feelKind: null,   // 営業本人の気持ち（termFeelingText）の種類
+                feelVars: {}
+            };
+            judgeTermRank(review);
+            refineTermFeeling(review);
             // 営業本人の気持ちを、査定結果のいちばん上に（「来期こそは」と気持ちを入れ直した期は、そちらが気持ちの文）
-            if (!nearMissNoted) {
-                const feel = termFeelingText(feelKind, { newRank: RANKS[state.rankIndex].name, oldRank: rank.name, termRank, demoteCount: state.demoteCount, firstCount: state.termFirstCount || 0, topNth: state.top10TermCount || 0, hadPrevTerm: !!prevTerm, ...feelVars });
+            if (!encourageNearMiss(review)) {
+                const feel = termFeelingText(review.feelKind, { newRank: RANKS[state.rankIndex].name, oldRank: rank.name, termRank, demoteCount: state.demoteCount, firstCount: state.termFirstCount || 0, topNth: state.top10TermCount || 0, hadPrevTerm: !!prevTerm, ...review.feelVars });
                 if (feel) assessNotes.unshift(feel);
             }
 
-            // 降格で気力がマイナスになった場合：マイナス分÷基礎気力×4 の確率で退職、それ以外は踏み止まって0から
-            // 画面中央のウインドウで「・・・」を出し、退職ならそのままゲームオーバー画面、踏み止まれば査定結果へ
-            if (state.energy < 0) {
-                const deficit = -state.energy;
-                const chance = calcRetireChance(deficit);
-                const chanceText = formatRetirePct(chance);
-                const retired = Math.random() < chance;
-                state.energy = 0;
-                if (retired) state.gameOver = true;
-                updateAllUI();
-                playRetireSuspense('😵 降格のショックで…', `退職確率 ${chanceText}`, retired, () => {
-                    if (retired) {
-                        const ending = buildRetireEnding('demotion', { title: title.replace(/^\S+\s+(?=\d)/, ''), from: rank.name, to: RANKS[state.rankIndex].name, steps: RANKS.indexOf(rank) - state.rankIndex }, state,
-                            `（キャリア ${formatCareerDate(state.month)}・退職確率 ${chanceText}）`, { own: true });
-                        showRetireEnding(ending);
-                        return;
-                    }
-                    assessNotes.push(lossNote(`😵 降格のショックで気力がマイナスに…（退職確率 ${chanceText}）`));
-                    const surviveGain = registerRetireSurvival();
-                    state.energy = Math.min(state.baseEnergy, state.energy + surviveGain);
-                    assessNotes.push(gainNote(retireSurvivalText(surviveGain)));
-                    showAssessmentResult(title, statusType, termSales, termRank, assessNotes, result);
-                });
-                return;
-            }
-
-            showAssessmentResult(title, statusType, termSales, termRank, assessNotes, result);
+            if (state.energy < 0) playDemotionShock(review);
+            else showAssessmentResult(review.title, review.statusType, termSales, termRank, assessNotes, review.result);
         }
 
         // 通期査定の結果画面とレポート
@@ -10895,7 +11067,6 @@
                 ? `${termLabel}<span class="turn-num text-[32px] max-[359px]:text-[26px] font-black mt-2">査定</span>`
                 : `${termLabel}<span class="relative mt-2"><span class="game-text absolute right-full top-0 mr-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">残り</span><span class="turn-num block text-[54px] max-[359px]:text-[42px] leading-[0.9] font-black pr-1">${left}</span><span class="game-text absolute left-full bottom-0 -ml-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">ヶ月</span></span>`;
             m.setAttribute('aria-label', kind === 'review' ? `第${termNo}期の査定` : `第${termNo}期・残り${left}ヶ月`);
-            return;
         }
 
         // 通期累計の昇格バーと達成率（PC・スマホ）。月次の演出中は積み上げ途中の値で呼ばれる
@@ -11773,41 +11944,9 @@
             return CHART_COLORS[getPalette()] || CHART_COLORS.dark;
         }
 
-        function drawHistoryChart(hoverIdx = null) {
-            const canvas = document.getElementById('historyCanvas');
-            if (!canvas) return;
-            const avgInfo = calcRecentMonthlyAverage();
-            updateMonthlyAverageLabel(avgInfo);
-            chartHoverIdx = hoverIdx;
-            if (hoverIdx === null) hideChartTooltip();
-
-            const dpr = window.devicePixelRatio || 1;
-            const width = Math.max(240, canvas.clientWidth);
-            const height = Math.max(120, canvas.clientHeight);
-            canvas.width = width * dpr;
-            canvas.height = height * dpr;
-            const ctx = canvas.getContext('2d');
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            ctx.clearRect(0, 0, width, height);
-
-            const col = getChartColors();
-            const data = state.history.slice(-12);
-            if (data.length === 0) {
-                chartLayout = null;
-                ctx.fillStyle = col.hint;
-                ctx.font = '12px "Noto Sans JP", sans-serif';
-                ctx.textAlign = 'center';
-                const hint = '営業を実行すると月次の売上・気力推移グラフが表示されます';
-                if (ctx.measureText(hint).width <= width - 24) {
-                    ctx.fillText(hint, width / 2, height / 2);
-                } else {
-                    // スマホ幅では入りきらないので2行に分ける
-                    ctx.fillText('営業を実行すると', width / 2, height / 2 - 9);
-                    ctx.fillText('月次の売上・気力推移グラフが表示されます', width / 2, height / 2 + 9);
-                }
-                return;
-            }
-
+        // グラフの目盛り・棒の幅・座標の計算。描く関数には、これをまとめて渡す
+        function layoutHistoryChart(canvasInfo, data, avgInfo, hoverIdx) {
+            const { width, height } = canvasInfo;
             const padL = 36, padR = 34, padT = 14, padB = 22;
             const plotW = width - padL - padR;
             const plotH = height - padT - padB;
@@ -11831,10 +11970,28 @@
             const colX = idx => padL + stepX * idx + stepX * 0.5;
             const salesY = v => baseY - clamp((Math.max(0, v) / maxSales) * plotH, 0, plotH);
             const dealsY = v => baseY - clamp(((v || 0) / maxDeals) * plotH, 0, plotH);
-            chartLayout = { padL, stepX, data };
             const hovered = hoverIdx !== null && data[hoverIdx] ? hoverIdx : null;
+            return { ...canvasInfo, data, avgInfo, hovered, padL, padR, padT, plotH, baseY, stepX, barW, maxSales, maxDeals, colX, salesY, dealsY };
+        }
 
-            // 水平グリッド線
+        // まだ1ヶ月も営業していないときの案内
+        function drawChartHint({ ctx, col, width, height }) {
+            ctx.fillStyle = col.hint;
+            ctx.font = '12px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'center';
+            const hint = '営業を実行すると月次の売上・気力推移グラフが表示されます';
+            if (ctx.measureText(hint).width <= width - 24) {
+                ctx.fillText(hint, width / 2, height / 2);
+            } else {
+                // スマホ幅では入りきらないので2行に分ける
+                ctx.fillText('営業を実行すると', width / 2, height / 2 - 9);
+                ctx.fillText('月次の売上・気力推移グラフが表示されます', width / 2, height / 2 + 9);
+            }
+        }
+
+        // 水平グリッド線と、ホバー中の月の列のハイライト
+        function drawChartGrid(chart) {
+            const { ctx, col, width, hovered, padL, padR, padT, plotH, stepX } = chart;
             ctx.strokeStyle = col.grid;
             ctx.lineWidth = 1;
             for (let i = 0; i <= 3; i++) {
@@ -11850,8 +12007,11 @@
                 ctx.fillStyle = col.hoverCol;
                 ctx.fillRect(padL + stepX * hovered, padT, stepX, plotH);
             }
+        }
 
-            // 売上棒グラフ（マイナス月は下端に赤い短冊）
+        // 売上棒グラフ（マイナス月は下端に赤い短冊）
+        function drawChartBars(chart) {
+            const { ctx, col, data, hovered, padT, plotH, baseY, stepX, barW, maxSales, colX, salesY } = chart;
             data.forEach((d, idx) => {
                 const cx = colX(idx);
                 const isHover = idx === hovered;
@@ -11885,23 +12045,27 @@
                     }
                 }
             });
+        }
 
-            // 過去1年の月平均ライン（破線）
-            let avgY = null;
-            if (avgInfo && avgInfo.avg > 0) {
-                avgY = salesY(avgInfo.avg);
-                ctx.save();
-                ctx.strokeStyle = col.avg;
-                ctx.lineWidth = 1.5;
-                ctx.setLineDash([5, 4]);
-                ctx.beginPath();
-                ctx.moveTo(padL, avgY);
-                ctx.lineTo(width - padR, avgY);
-                ctx.stroke();
-                ctx.restore();
-            }
+        // 過去1年の月平均ライン（破線）
+        function drawChartAverageLine(chart) {
+            const { ctx, col, width, avgInfo, padL, padR, salesY } = chart;
+            if (!(avgInfo && avgInfo.avg > 0)) return;
+            const avgY = salesY(avgInfo.avg);
+            ctx.save();
+            ctx.strokeStyle = col.avg;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(padL, avgY);
+            ctx.lineTo(width - padR, avgY);
+            ctx.stroke();
+            ctx.restore();
+        }
 
-            // 契約件数の折れ線グラフ
+        // 契約件数の折れ線グラフ
+        function drawChartDeals(chart) {
+            const { ctx, col, data, hovered, colX, dealsY } = chart;
             ctx.strokeStyle = col.deals;
             ctx.lineWidth = 2;
             ctx.beginPath();
@@ -11916,13 +12080,17 @@
                 ctx.arc(colX(hovered), dealsY(data[hovered].deals), 3.5, 0, Math.PI * 2);
                 ctx.fill();
             }
+        }
 
-            // 軸ラベル（左：売上、右：契約件数）
+        // 軸ラベル（左：売上と月平均、右：契約件数）
+        function drawChartValueAxis(chart) {
+            const { ctx, col, width, avgInfo, padL, padR, padT, baseY, maxSales, maxDeals, salesY } = chart;
             ctx.fillStyle = col.axis;
             ctx.font = '11px Inter, sans-serif';
             ctx.textAlign = 'right';
             ctx.fillText(`${maxSales}`, padL - 4, padT + 6);
             ctx.fillText('0', padL - 4, baseY);
+            const avgY = avgInfo && avgInfo.avg > 0 ? salesY(avgInfo.avg) : null;
             if (avgY !== null && avgY - (padT + 6) > 10 && baseY - avgY > 10) {
                 ctx.fillStyle = col.avg;
                 ctx.fillText(`${Math.round(avgInfo.avg)}`, padL - 4, avgY + 3);
@@ -11931,8 +12099,11 @@
             ctx.textAlign = 'left';
             ctx.fillStyle = col.deals;
             ctx.fillText(`${maxDeals}件`, width - padR + 4, padT + 6);
+        }
 
-            // 横軸：キャリアの何ヶ月目か（数字だけ並べ、単位は右端に1回）。ラベルが重ならない間隔で間引く
+        // 横軸：キャリアの何ヶ月目か（数字だけ並べ、単位は右端に1回）。ラベルが重ならない間隔で間引く
+        function drawChartMonthAxis(chart) {
+            const { ctx, col, data, width, height, stepX, colX } = chart;
             ctx.fillStyle = col.axis;
             ctx.textAlign = 'center';
             const lastMonth = data[data.length - 1].month;
@@ -11948,6 +12119,42 @@
             ctx.font = '9px "Noto Sans JP", sans-serif';
             ctx.textAlign = 'right';
             ctx.fillText('ヶ月目', width - 2, height - 6);
+        }
+
+        function drawHistoryChart(hoverIdx = null) {
+            const canvas = document.getElementById('historyCanvas');
+            if (!canvas) return;
+            const avgInfo = calcRecentMonthlyAverage();
+            updateMonthlyAverageLabel(avgInfo);
+            chartHoverIdx = hoverIdx;
+            if (hoverIdx === null) hideChartTooltip();
+
+            const dpr = window.devicePixelRatio || 1;
+            const width = Math.max(240, canvas.clientWidth);
+            const height = Math.max(120, canvas.clientHeight);
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+
+            const col = getChartColors();
+            const data = state.history.slice(-12);
+            const canvasInfo = { ctx, col, width, height };
+            if (data.length === 0) {
+                chartLayout = null;
+                drawChartHint(canvasInfo);
+                return;
+            }
+            const chart = layoutHistoryChart(canvasInfo, data, avgInfo, hoverIdx);
+            chartLayout = { padL: chart.padL, stepX: chart.stepX, data };   // 吹き出しの位置の計算に使う
+
+            drawChartGrid(chart);
+            drawChartBars(chart);
+            drawChartAverageLine(chart);
+            drawChartDeals(chart);
+            drawChartValueAxis(chart);
+            drawChartMonthAxis(chart);
         }
 
         function hideChartTooltip() {
@@ -11984,12 +12191,8 @@
             tip.style.left = `${clamp(cx - tip.offsetWidth / 2, 4, wrap.clientWidth - tip.offsetWidth - 4)}px`;
         }
 
-        function updateAllUI() {
-            const rank = RANKS[state.rankIndex];
-            document.getElementById('txtHeaderGoal').textContent = `${getGoalYears()}年以内の「課長」昇格を目指せ（${PLAY_MODES[getPlayMode()].label}）`;
-            renderChoiceEffectsBar();
-
-            // ① キャリア・職位KPI
+        // 職位・キャリア・月間目標（PCのKPIと、スマホのヘッダー）
+        function renderCareerKpi(rank) {
             document.getElementById('txtCareerDate').textContent = formatCareerDate(state.month);
             document.getElementById('badgeMonthTurn').textContent = `${Math.min(state.month, getGoalEndMonth())} / ${getGoalEndMonth()}ヶ月目`;
             document.getElementById('txtRemainingMonths').textContent = `${Math.max(0, getGoalEndMonth() - state.month + 1)}ヶ月`;
@@ -12010,7 +12213,15 @@
                 return `<span class="flex-1 text-center py-0.5 rounded ${cls}">${r.name}</span>`;
             }).join('');
 
-            // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは役職の下の空きにチップで表示（通常時はスマホでは出さない）
+            const mRank = document.getElementById('mBadgeRank');
+            mRank.textContent = rank.name;
+            mRank.className = `shrink-0 px-1.5 py-0.5 rounded-md border font-black text-xs ${rank.badgeClass}`;
+            document.getElementById('mTxtCareer').textContent = formatCareerDate(state.month);
+            document.getElementById('mTxtMonthlyTarget').textContent = `${rank.monthlyTarget}万円`;
+        }
+
+        // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは役職の下の空きにチップで表示（通常時はスマホでは出さない）
+        function renderConditionBadges() {
             const cond = getConditionDisplay();
             const condBadge = document.getElementById('badgeConditionStatus');
             condBadge.textContent = cond ? cond.label : '通常';
@@ -12021,11 +12232,10 @@
             condChip.innerHTML = cond ? (cond.count > 1 ? cond.icons : `${cond.icons}<span class="max-[359px]:hidden">${cond.label.slice(cond.icons.length)}</span>`) : '';
             condChip.title = cond ? cond.label : '';
             condChip.className = cond ? `shrink-0 text-[11px] leading-none font-extrabold px-1.5 py-0.5 rounded border whitespace-nowrap ${cond.cls}` : 'hidden';
+        }
 
-            // 通期の残りターン（気力の左）
-            renderTurnBoxes();
-
-            // ② 気力KPI（チートは気力を上限に固定して ∞ 表示）
+        // 気力（PCのKPIと、スマホのヘッダー）。チートは気力を上限に固定して ∞ 表示
+        function renderEnergyKpi() {
             if (hasInfiniteEnergy()) state.energy = state.baseEnergy;
             const energyPct = state.baseEnergy > 0 ? clamp((state.energy / state.baseEnergy) * 100, 0, 100) : 0;
             const txtEnergy = document.getElementById('txtEnergy');
@@ -12040,6 +12250,17 @@
             barEnergy.style.width = `${energyPct}%`;
             barEnergy.className = `h-full rounded-full ${energyTone.bar} transition-all duration-300`;
 
+            const mEnergy = document.getElementById('mTxtEnergy');
+            mEnergy.textContent = hasInfiniteEnergy() ? INFINITE_ENERGY_TEXT : String(state.energy);
+            mEnergy.className = `text-[15px] font-black ${energyTone.text}`;
+            document.getElementById('mTxtBaseEnergy').textContent = hasInfiniteEnergy() ? '' : `/${state.baseEnergy}`;
+            const mBarEnergy = document.getElementById('mBarEnergy');
+            mBarEnergy.style.width = `${energyPct}%`;
+            mBarEnergy.className = `h-full rounded-full ${energyTone.bar} transition-all duration-300`;
+        }
+
+        // 課長への昇格確率（サブだけ）
+        function renderBossChance() {
             const bossProb = state.rankIndex === 3 && state.started ? getBossPromotionChance().winProb : null;
             const bossBadge = document.getElementById('badgeBossChance');
             bossBadge.textContent = bossProb !== null ? `課長昇格確率: ${bossProb}%` : '';
@@ -12047,8 +12268,10 @@
             const bossMobile = document.getElementById('mTxtBossChance');
             bossMobile.textContent = bossProb !== null ? `課長確率 ${bossProb}%` : '';
             bossMobile.classList.toggle('hidden', bossProb === null);
+        }
 
-            // 氏名（スマホは役職の下、PCはヘッダー）
+        // 氏名（スマホは役職の下、PCはヘッダー）と気質のアイコン
+        function renderPlayerIdentity() {
             const displayName = state.playerName || '-';
             document.getElementById('mTxtPlayerName').textContent = displayName;
             document.getElementById('txtPlayerNamePc').textContent = displayName;
@@ -12063,23 +12286,10 @@
             if (temp) pcTemp.setAttribute('aria-label', `気質：${temp.text}`);
             pcTemp.className = temp ? `px-2.5 py-1.5 rounded-xl border text-xs font-bold transition ${temp.cls}` : 'hidden';
             pcTemp.title = temp ? `${temp.text}：${temp.desc}` : '';
+        }
 
-            // スマホ用ヘッダー：役職・キャリア・月間目標・現在の気力
-            const mRank = document.getElementById('mBadgeRank');
-            mRank.textContent = rank.name;
-            mRank.className = `shrink-0 px-1.5 py-0.5 rounded-md border font-black text-xs ${rank.badgeClass}`;
-            document.getElementById('mTxtCareer').textContent = formatCareerDate(state.month);
-            document.getElementById('mTxtMonthlyTarget').textContent = `${rank.monthlyTarget}万円`;
-            const mEnergy = document.getElementById('mTxtEnergy');
-            mEnergy.textContent = hasInfiniteEnergy() ? INFINITE_ENERGY_TEXT : String(state.energy);
-            mEnergy.className = `text-[15px] font-black ${energyTone.text}`;
-            document.getElementById('mTxtBaseEnergy').textContent = hasInfiniteEnergy() ? '' : `/${state.baseEnergy}`;
-            const mBarEnergy = document.getElementById('mBarEnergy');
-            mBarEnergy.style.width = `${energyPct}%`;
-            mBarEnergy.className = `h-full rounded-full ${energyTone.bar} transition-all duration-300`;
-
-            // ③ 通期累計KPI
-            // 通期の残りターン：初月は青、最終月は赤
+        // 通期の累計・昇格と降格のライン・順位（PCのKPIと、スマホのヘッダーの帯）
+        function renderTermKpi(rank) {
             document.getElementById('txtTermSales').textContent = state.termSales.toLocaleString();
             const promoLabel = state.rankIndex === 4
                 ? ''
@@ -12112,20 +12322,36 @@
             const mDemote = document.getElementById('mTxtDemote');
             mDemote.textContent = rank.canDemote ? `降格 ${getDemoteLineText(rank)}` : '降格なし';
             mDemote.className = `${demoteClass} ml-auto whitespace-nowrap`;
+        }
 
-            renderRoutesUI();
-            renderPipelineUI();
-            updatePlanPreviewUI();
-            drawHistoryChart();
-            // スマホ：ログの印・紹介ルートの数
-            markRecentLog();
-            // 紹介ルートの吹き出し：親密度30以下のルートがあるときだけ、その件数を赤で出す（無ければ消す）
+        // 紹介ルートの吹き出し：親密度30以下のルートがあるときだけ、その件数を赤で出す（無ければ消す）
+        function renderLowRouteBubble() {
             const routeBubble = document.getElementById('mRouteCountBubble');
             const lowRoutes = state.routes.filter(isLowIntimacy).length;
             routeBubble.textContent = `${lowRoutes}件`;
             routeBubble.title = `親密度${ROUTE_LOW_INTIMACY_ALERT}以下の紹介ルート：${lowRoutes}件`;
             routeBubble.classList.toggle('hidden', lowRoutes === 0);
             routeBubble.classList.add('route-bubble-low');
+        }
+
+        function updateAllUI() {
+            const rank = RANKS[state.rankIndex];
+            document.getElementById('txtHeaderGoal').textContent = `${getGoalYears()}年以内の「課長」昇格を目指せ（${PLAY_MODES[getPlayMode()].label}）`;
+            renderChoiceEffectsBar();
+            renderCareerKpi(rank);
+            renderConditionBadges();
+            renderTurnBoxes();   // 通期の残りターン（気力の左）
+            renderEnergyKpi();
+            renderBossChance();
+            renderPlayerIdentity();
+            renderTermKpi(rank);
+
+            renderRoutesUI();
+            renderPipelineUI();
+            updatePlanPreviewUI();
+            drawHistoryChart();
+            markRecentLog();   // スマホ：ログの印
+            renderLowRouteBubble();
         }
 
         /**
@@ -13552,69 +13778,93 @@
             e.stopPropagation();
         }
 
+        // ===== ボタン・入力の登録 =====
+        const onClick = (id, handler) => document.getElementById(id).addEventListener('click', handler);
+        // 押したら、まず効果音を鳴らすボタン
+        const onTap = (id, handler) => onClick(id, () => { sfxClick(); handler(); });
+        const onTapAll = (selector, handler) => document.querySelectorAll(selector).forEach(btn => btn.addEventListener('click', () => { sfxClick(); handler(btn); }));
+        // 中身が描き直される一覧：親で受けて、押されたボタン（data-〇〇 つき）を渡す
+        const onClickInside = (id, selector, handler) => onClick(id, e => {
+            const btn = e.target.closest(selector);
+            if (btn) handler(btn);
+        });
+
         function bindEventListeners() {
-            // スタート画面ボタン
-            document.getElementById('btnRerollEnergy').addEventListener('click', () => {
-                sfxClick();
-                rerollStartEnergy();
-            });
-            document.getElementById('btnConfirmStart').addEventListener('click', startNewGame);
-            document.querySelectorAll('#playModeTabs [data-play-mode]').forEach(btn => btn.addEventListener('click', () => { sfxClick(); setPlayMode(btn.dataset.playMode); }));
+            bindStartScreen();
+            bindRecordsAndBook();
+            bindSaveOnLeave();
+            bindEventModals();
+            bindTitleScreen();
+            bindHeaderActions();
+            bindRulesModal();
+            bindSheets();
+            bindMenus();
+            bindReportAndRoutes();
+            bindPlanControls();
+            bindHistoryChart();
+        }
+
+        // 開始画面・導入・チュートリアル
+        function bindStartScreen() {
+            onTap('btnRerollEnergy', rerollStartEnergy);
+            onClick('btnConfirmStart', startNewGame);
+            onTapAll('#playModeTabs [data-play-mode]', btn => setPlayMode(btn.dataset.playMode));
             renderPlayModeTabs();
-            document.getElementById('btnIntroSkip').addEventListener('click', e => { e.stopPropagation(); sfxClick(); closeIntroNarration(); });
-            document.getElementById('introNarration').addEventListener('click', introTap);
+            onClick('btnIntroSkip', e => { e.stopPropagation(); sfxClick(); closeIntroNarration(); });
+            onClick('introNarration', introTap);
             document.addEventListener('keydown', e => {
                 if (!isIntroOpen()) return;
                 if (e.key === 'Escape') { e.preventDefault(); closeIntroNarration(); }
                 else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement !== document.getElementById('btnIntroSkip')) { e.preventDefault(); introTap(); }
-            });
-            document.getElementById('btnStartTutorial').addEventListener('click', () => {
-                sfxClick();
-                startTutorial({ returnToStart: true });
-            });
-
-            // チュートリアル（PCは上部のボタン、スマホはメニュー）
-            document.getElementById('btnOpenTutorialTop').addEventListener('click', () => {
-                sfxClick();
-                startTutorial();
-            });
-            document.getElementById('btnTutNext').addEventListener('click', () => {
-                sfxClick();
-                tutorialNext();
-            });
-            document.getElementById('btnTutPrev').addEventListener('click', () => {
-                sfxClick();
-                if (tutorialIndex > 0) showTutorialStep(tutorialIndex - 1);
-            });
-            document.getElementById('btnTutSkip').addEventListener('click', () => {
-                sfxClick();
-                endTutorial();
             });
             document.getElementById('inpStartName').addEventListener('input', e => {
                 pendingNameEdited = sanitizePlayerName(e.target.value) !== '';
                 renderStartEnergyDisplay();
             });
 
+            // チュートリアル（PCは上部のボタン、スマホはメニュー）
+            onTap('btnStartTutorial', () => startTutorial({ returnToStart: true }));
+            onTap('btnOpenTutorialTop', () => startTutorial());
+            onTap('btnTutNext', () => tutorialNext());
+            onTap('btnTutPrev', () => { if (tutorialIndex > 0) showTutorialStep(tutorialIndex - 1); });
+            onTap('btnTutSkip', () => endTutorial());
+
             // 気質のアイコン：押すと説明を出す
             const showTemperament = () => { const t = TEMPERAMENTS[state.temperament]; if (t) showToast(`${t.icon} ${t.text}：${t.desc}`, 'slate'); };
-            document.getElementById('mBtnTemperament').addEventListener('click', showTemperament);
-            document.getElementById('btnTemperamentPc').addEventListener('click', showTemperament);
+            onClick('mBtnTemperament', showTemperament);
+            onClick('btnTemperamentPc', showTemperament);
+        }
 
-            // 歴代成績
-            document.getElementById('btnOpenRecordsTop').addEventListener('click', openRecordsModal);
-            document.getElementById('btnTitleRecords').addEventListener('click', openRecordsModal);
-            // 図鑑・実績
-            document.getElementById('btnOpenBookTop').addEventListener('click', openBookModal);
-            document.getElementById('btnTitleBook').addEventListener('click', openBookModal);
-            document.getElementById('btnTitleInstall').addEventListener('click', requestInstall);
-            document.getElementById('btnCloseInstall').addEventListener('click', () => {
+        // 歴代成績・図鑑・ホーム画面への追加
+        function bindRecordsAndBook() {
+            onClick('btnOpenRecordsTop', openRecordsModal);
+            onClick('btnTitleRecords', openRecordsModal);
+            onTap('btnCloseRecords', () => closeModal('modalRecords'));
+            onTapAll('#recordsModeTabs [data-records-mode]', btn => {
+                recordsViewMode = btn.dataset.recordsMode;
+                recordsSortKey = 'score';
+                renderRecordsModeTabs();
+                renderRecordsTable();
+            });
+            onClickInside('recordsTableWrap', '[data-record-sort]', btn => {
                 sfxClick();
-                closeModal('modalInstall');
+                recordsSortKey = btn.dataset.recordSort;
+                renderRecordsTable();
             });
-            document.getElementById('installContent').addEventListener('click', e => {
-                const btn = e.target.closest('[data-install-act]');
-                if (btn) runInstallAction(btn.dataset.installAct);
+
+            onClick('btnOpenBookTop', openBookModal);
+            onClick('btnTitleBook', openBookModal);
+            onTap('btnCloseBook', () => closeModal('modalBook'));
+            onClickInside('bookTabs', '[data-book-tab]', btn => {
+                sfxClick();
+                bookTab = btn.dataset.bookTab;
+                renderBook();
+                document.getElementById('bookContent').scrollTop = 0;
             });
+
+            onClick('btnTitleInstall', requestInstall);
+            onTap('btnCloseInstall', () => closeModal('modalInstall'));
+            onClickInside('installContent', '[data-install-act]', btn => runInstallAction(btn.dataset.installAct));
             window.addEventListener('beforeinstallprompt', e => {
                 e.preventDefault();   // ブラウザの案内は出さず、タイトルのボタンから出す
                 installPrompt = e;
@@ -13627,320 +13877,244 @@
                 showToast('ホーム画面に追加しました', 'emerald');
             });
             renderInstallButton();
-            document.getElementById('btnCloseBook').addEventListener('click', () => {
-                sfxClick();
-                closeModal('modalBook');
-            });
-            document.getElementById('bookTabs').addEventListener('click', e => {
-                const btn = e.target.closest('[data-book-tab]');
-                if (!btn) return;
-                sfxClick();
-                bookTab = btn.dataset.bookTab;
-                renderBook();
-                document.getElementById('bookContent').scrollTop = 0;
-            });
-            document.getElementById('btnCloseRecords').addEventListener('click', () => {
-                sfxClick();
-                closeModal('modalRecords');
-            });
-            document.querySelectorAll('#recordsModeTabs [data-records-mode]').forEach(btn => btn.addEventListener('click', () => {
-                sfxClick();
-                recordsViewMode = btn.dataset.recordsMode;
-                recordsSortKey = 'score';
-                renderRecordsModeTabs();
-                renderRecordsTable();
-            }));
-            document.getElementById('recordsTableWrap').addEventListener('click', e => {
-                const btn = e.target.closest('[data-record-sort]');
-                if (!btn) return;
-                sfxClick();
-                recordsSortKey = btn.dataset.recordSort;
-                renderRecordsTable();
-            });
+        }
 
-            // 画面を離れるときにも保存（紹介ルートのフォローや計画の変更を残す）
+        // 画面を離れるときにも保存（紹介ルートのフォローや計画の変更を残す）
+        function bindSaveOnLeave() {
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'hidden') autoSave();
             });
             window.addEventListener('pagehide', () => { autoSave(); writeStorageBackup(); });
-            document.getElementById('policyButtons').addEventListener('click', e => {
-                const btn = e.target.closest('[data-policy]');
-                if (btn) choosePolicy(btn.dataset.policy);
-            });
-            document.getElementById('btnPolicyReroll').addEventListener('click', rerollPolicyChoice);
-            document.getElementById('choiceEventButtons').addEventListener('click', e => {
-                const btn = e.target.closest('[data-choice]');
-                if (btn) chooseChoiceEvent(btn.dataset.choice);
-            });
+        }
+
+        // 期の方針・選択イベント・通期査定・部長室面談・見込案件の結果の画面
+        function bindEventModals() {
+            onClickInside('policyButtons', '[data-policy]', btn => choosePolicy(btn.dataset.policy));
+            onClick('btnPolicyReroll', rerollPolicyChoice);
+            onClickInside('choiceEventButtons', '[data-choice]', btn => chooseChoiceEvent(btn.dataset.choice));
             setupScrollFades();
-            document.getElementById('btnPlayAgain').addEventListener('click', () => {
-                sfxClick();
-                openStartModal();
+            onTap('btnCloseAssessment', () => {
+                closeModal('modalAssessment');
+                finishHalfYearAndStartNextTerm();
             });
-            // タイトル画面
-            document.getElementById('btnEndingTitle').addEventListener('click', () => {
-                sfxClick();
-                openTitleScreen();
-            });
-            document.getElementById('btnStartBackTitle').addEventListener('click', () => {
-                sfxClick();
-                openTitleScreen();
-            });
-            document.getElementById('btnTitlePlay').addEventListener('click', () => {
-                sfxClick();
-                openStartModal();
-            });
-            document.getElementById('btnTitleNew').addEventListener('click', () => {
-                sfxClick();
-                openStartModal();
-            });
-            document.getElementById('btnTitleContinue').addEventListener('click', () => {
-                sfxSuccess();
-                continueFromTitle();
-            });
-
-            // トップヘッダーボタン（PC）とスマホのメニュー（三本線）は同じ処理を呼ぶ
-            const toggleSound = () => {
-                soundEnabled = !soundEnabled;
-                const label = soundEnabled ? '効果音 ON' : '効果音 OFF';
-                const icon = soundEnabled ? 'ph-bold ph-speaker-high text-sky-400' : 'ph-bold ph-speaker-slash text-slate-500';
-                document.getElementById('txtSound').textContent = label;
-                document.getElementById('mTxtSound').textContent = label;
-                document.getElementById('iconSound').className = icon;
-                document.getElementById('mIconSound').className = icon;
-                if (soundEnabled) sfxClick();
-            };
-            const openRules = () => {
-                sfxClick();
-                openModal('modalRules');
-            };
-            const restartGame = () => {
-                sfxClick();
-                if (hasLiveGame() && isMonthFlowBusy()) { showToast('月の切り替えが終わってから操作できます', 'amber'); return; }
-                openStartModal();
-            };
-            document.getElementById('btnToggleSound').addEventListener('click', toggleSound);
-            document.getElementById('btnToggleTheme').addEventListener('click', toggleTheme);
-            document.getElementById('btnTitleTheme').addEventListener('click', toggleTheme);
-            applyTheme();
-            document.getElementById('btnToggleAssist').addEventListener('click', toggleAssist);
-            updateAssistButtons();
-            document.getElementById('btnOpenRulesTop').addEventListener('click', openRules);
-            document.getElementById('btnRestartTop').addEventListener('click', restartGame);
-            document.getElementById('btnTitleTop').addEventListener('click', goToTitleFromGame);
-            document.getElementById('btnCloseRules').addEventListener('click', () => {
-                sfxClick();
-                closeModal('modalRules');
-            });
-            // ルールの詳しい項目：すべて開く／すべて閉じる（ボタン表記は開閉の状態に合わせる）
-            const ruleSecs = [...document.querySelectorAll('#modalRules details.rule-sec')];
-            const btnRulesToggleAll = document.getElementById('btnRulesToggleAll');
-            const syncRulesToggleAll = () => {
-                btnRulesToggleAll.textContent = ruleSecs.every(d => d.open) ? 'すべて閉じる' : 'すべて開く';
-            };
-            ruleSecs.forEach(d => d.addEventListener('toggle', syncRulesToggleAll));
-            btnRulesToggleAll.addEventListener('click', () => {
-                sfxClick();
-                const open = !ruleSecs.every(d => d.open);
-                ruleSecs.forEach(d => { d.open = open; });
-                syncRulesToggleAll();
-            });
-
-            // スマホ：作戦設定・紹介ルート・ログのシート、補助ボタン、操作パネルの高さ
-            document.getElementById('btnOpenPlanSheet').addEventListener('click', () => { sfxClick(); openSheet('plan'); });
-            document.getElementById('btnOpenRoutesSheet').addEventListener('click', () => { sfxClick(); openSheet('routes'); });
-            document.getElementById('btnOpenPipelineSheet').addEventListener('click', () => { sfxClick(); openSheet('pipeline'); });
-            document.querySelectorAll('[data-panel-tab]').forEach(b => b.addEventListener('click', () => { sfxClick(); setPanelTab(b.dataset.panelTab); }));
-            document.getElementById('modalPipeResult').addEventListener('click', e => {
+            onClick('btnAskBossResult', resolveBossPromotionInterview);
+            onClick('btnRetireSuspenseNext', releaseTapGate);
+            onClick('modalPipeResult', e => {
                 if (pipeResultReveal) pipeResultReveal();   // 待っている間に押したら、すぐに結果を出す
                 else if (e.target.closest('#btnPipeResultClose')) { sfxClick(); closePipelineResult(); }
             });
-            document.getElementById('pipelineListContainer').addEventListener('click', e => {
-                const btn = e.target.closest('[data-pipe-action]');
-                if (btn) onPipelineAction(Number(btn.dataset.pipeId), btn.dataset.pipeAction);
+        }
+
+        // タイトル画面・エンディング画面
+        function bindTitleScreen() {
+            onTap('btnPlayAgain', () => openStartModal());
+            onTap('btnEndingTitle', () => openTitleScreen());
+            onTap('btnStartBackTitle', () => openTitleScreen());
+            onTap('btnTitlePlay', () => openStartModal());
+            onTap('btnTitleNew', () => openStartModal());
+            onClick('btnTitleContinue', () => {
+                sfxSuccess();
+                continueFromTitle();
             });
-            document.getElementById('btnOpenLogSheet').addEventListener('click', () => { sfxClick(); openSheet('log'); });
-            document.querySelectorAll('[data-log-tab]').forEach(b => b.addEventListener('click', () => { sfxClick(); setLogTab(b.dataset.logTab); }));
-            document.querySelectorAll('[data-month-log-step]').forEach(b => b.addEventListener('click', () => { sfxClick(); showMonthLog(monthLogIndex + Number(b.dataset.monthLogStep)); }));
-            document.getElementById('selMonthLog').addEventListener('change', e => { sfxClick(); showMonthLog(Number(e.target.value)); });
-            document.querySelectorAll('[data-close-sheet]').forEach(btn => btn.addEventListener('click', () => { sfxClick(); closeSheets(); }));
-            document.getElementById('mSheetBackdrop').addEventListener('click', closeSheets);
+        }
+
+        // PCの上部のボタンと、スマホのメニューの両方から呼ぶ処理
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const label = soundEnabled ? '効果音 ON' : '効果音 OFF';
+            const icon = soundEnabled ? 'ph-bold ph-speaker-high text-sky-400' : 'ph-bold ph-speaker-slash text-slate-500';
+            for (const id of ['txtSound', 'mTxtSound']) document.getElementById(id).textContent = label;
+            for (const id of ['iconSound', 'mIconSound']) document.getElementById(id).className = icon;
+            if (soundEnabled) sfxClick();
+        }
+        function openRules() {
+            sfxClick();
+            openModal('modalRules');
+        }
+        function restartGame() {
+            sfxClick();
+            if (hasLiveGame() && isMonthFlowBusy()) { showToast('月の切り替えが終わってから操作できます', 'amber'); return; }
+            openStartModal();
+        }
+        function bindHeaderActions() {
+            onClick('btnToggleSound', toggleSound);
+            onClick('btnToggleTheme', toggleTheme);
+            onClick('btnTitleTheme', toggleTheme);
+            applyTheme();
+            onClick('btnToggleAssist', toggleAssist);
+            updateAssistButtons();
+            onClick('btnOpenRulesTop', openRules);
+            onClick('btnRestartTop', restartGame);
+            onClick('btnTitleTop', goToTitleFromGame);
+        }
+
+        // ルールの詳しい項目：すべて開く／すべて閉じる（ボタン表記は開閉の状態に合わせる）
+        function bindRulesModal() {
+            onTap('btnCloseRules', () => closeModal('modalRules'));
+            const ruleSecs = [...document.querySelectorAll('#modalRules details.rule-sec')];
+            const isAllOpen = () => ruleSecs.every(d => d.open);
+            const syncToggleAll = () => { document.getElementById('btnRulesToggleAll').textContent = isAllOpen() ? 'すべて閉じる' : 'すべて開く'; };
+            ruleSecs.forEach(d => d.addEventListener('toggle', syncToggleAll));
+            onTap('btnRulesToggleAll', () => {
+                const open = !isAllOpen();
+                ruleSecs.forEach(d => { d.open = open; });
+                syncToggleAll();
+            });
+        }
+
+        // スマホ：作戦設定・紹介ルート・見込管理・ログのシート、補助ボタン、操作パネルの高さ
+        function bindSheets() {
+            onTap('btnOpenPlanSheet', () => openSheet('plan'));
+            onTap('btnOpenRoutesSheet', () => openSheet('routes'));
+            onTap('btnOpenPipelineSheet', () => openSheet('pipeline'));
+            onTap('btnOpenLogSheet', () => openSheet('log'));
+            onTap('mAssistLine', () => openSheet('plan'));
+            onTapAll('[data-close-sheet]', () => closeSheets());
+            onClick('mSheetBackdrop', closeSheets);
             document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
-            document.getElementById('mBtnAssistDock').addEventListener('click', toggleAssist);
-            document.getElementById('mAssistLine').addEventListener('click', () => { sfxClick(); openSheet('plan'); });
-            document.getElementById('btnRetireSuspenseNext').addEventListener('click', releaseTapGate);
+            onClick('mBtnAssistDock', toggleAssist);
+
+            onTapAll('[data-panel-tab]', btn => setPanelTab(btn.dataset.panelTab));
+            onTapAll('[data-log-tab]', btn => setLogTab(btn.dataset.logTab));
+            onTapAll('[data-month-log-step]', btn => showMonthLog(monthLogIndex + Number(btn.dataset.monthLogStep)));
+            document.getElementById('selMonthLog').addEventListener('change', e => { sfxClick(); showMonthLog(Number(e.target.value)); });
+
             const pcQuery = window.matchMedia('(min-width: 1024px)');
             if (pcQuery.addEventListener) pcQuery.addEventListener('change', placeChartPanel);
             placeChartPanel();
             syncDockHeight();
             if (typeof ResizeObserver === 'function') new ResizeObserver(syncDockHeight).observe(document.getElementById('mDock'));
             window.addEventListener('resize', syncDockHeight);
+        }
 
-            // PCの三本線メニュー：外を押す・Esc・項目を押すと閉じる
-            const pcMenuBtn = document.getElementById('btnPcMenu');
-            const pcMenu = document.getElementById('pcHeaderMenu');
-            const setPcMenuOpen = open => {
-                pcMenu.classList.toggle('hidden', !open);
-                pcMenuBtn.setAttribute('aria-expanded', String(open));
-            };
-            pcMenuBtn.addEventListener('click', () => setPcMenuOpen(pcMenu.classList.contains('hidden')));
-            document.addEventListener('click', e => {
-                if (!pcMenu.contains(e.target) && !pcMenuBtn.contains(e.target)) setPcMenuOpen(false);
-            });
-            document.addEventListener('keydown', e => {
-                if (e.key === 'Escape') setPcMenuOpen(false);
-            });
-            pcMenu.addEventListener('click', e => {
-                if (e.target.closest('button')) setPcMenuOpen(false);
-            });
-
-            const menuBtn = document.getElementById('btnMobileMenu');
-            const menu = document.getElementById('mobileMenu');
-            const setMenuOpen = open => {
+        // 三本線メニュー：ボタンで開閉し、外を押す・Esc で閉じる。開閉する関数を返す
+        function setupDropdownMenu(btnId, menuId) {
+            const btn = document.getElementById(btnId);
+            const menu = document.getElementById(menuId);
+            const setOpen = open => {
                 menu.classList.toggle('hidden', !open);
-                menuBtn.setAttribute('aria-expanded', String(open));
+                btn.setAttribute('aria-expanded', String(open));
             };
-            menuBtn.addEventListener('click', () => setMenuOpen(menu.classList.contains('hidden')));
+            btn.addEventListener('click', () => setOpen(menu.classList.contains('hidden')));
             document.addEventListener('click', e => {
-                if (!menu.contains(e.target) && !menuBtn.contains(e.target)) setMenuOpen(false);
+                if (!menu.contains(e.target) && !btn.contains(e.target)) setOpen(false);
             });
             document.addEventListener('keydown', e => {
-                if (e.key === 'Escape') setMenuOpen(false);
+                if (e.key === 'Escape') setOpen(false);
             });
-            menu.addEventListener('click', e => {
-                const item = e.target.closest('[data-menu]');
-                if (!item) return;
-                setMenuOpen(false);
-                if (item.dataset.menu === 'sound') toggleSound();
-                else if (item.dataset.menu === 'theme') toggleTheme();
-                else if (item.dataset.menu === 'assist') toggleAssist();
-                else if (item.dataset.menu === 'rules') openRules();
-                else if (item.dataset.menu === 'records') openRecordsModal();
-                else if (item.dataset.menu === 'book') openBookModal();
-                else if (item.dataset.menu === 'title') goToTitleFromGame();
-                else if (item.dataset.menu === 'restart') restartGame();
-                else if (item.dataset.menu === 'tutorial') {
-                    sfxClick();
-                    startTutorial();
-                }
-            });
+            return setOpen;
+        }
+        function bindMenus() {
+            const setPcMenuOpen = setupDropdownMenu('btnPcMenu', 'pcHeaderMenu');
+            onClickInside('pcHeaderMenu', 'button', () => setPcMenuOpen(false));
 
-            // 月次レポート「実績」：通期査定結果だけを表示
-            document.getElementById('btnLogReviewsOnly').addEventListener('click', () => {
-                sfxClick();
-                setLogReviewsOnly(!document.getElementById('logContainer').classList.contains('reviews-only'));
+            const mobileActions = {
+                sound: toggleSound,
+                theme: toggleTheme,
+                assist: toggleAssist,
+                rules: openRules,
+                records: openRecordsModal,
+                book: openBookModal,
+                title: goToTitleFromGame,
+                restart: restartGame,
+                tutorial: () => { sfxClick(); startTutorial(); }
+            };
+            const setMobileMenuOpen = setupDropdownMenu('btnMobileMenu', 'mobileMenu');
+            onClickInside('mobileMenu', '[data-menu]', item => {
+                setMobileMenuOpen(false);
+                const action = mobileActions[item.dataset.menu];
+                if (action) action();
             });
+        }
+
+        // 月次レポート・見込管理・紹介ルート
+        function bindReportAndRoutes() {
+            // 月次レポート「実績」：通期査定結果だけを表示
+            onTap('btnLogReviewsOnly', () => setLogReviewsOnly(!document.getElementById('logContainer').classList.contains('reviews-only')));
+
+            onClickInside('pipelineListContainer', '[data-pipe-action]', btn => onPipelineAction(Number(btn.dataset.pipeId), btn.dataset.pipeAction));
 
             // 査定を捌く（上限より上には動かせない。下げるのはいつでも）
             document.getElementById('sliderAppraisal').addEventListener('input', e => {
                 setAppraisalFromInput(parseInt(e.target.value, 10));
                 vibrateTick('appraisal', e.target.value);
             });
-            document.querySelectorAll('[data-appraisal-step]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    sfxClick();
-                    setAppraisalFromInput(getAppraisalPct() + parseInt(btn.dataset.appraisalStep, 10));
-                });
+            onTapAll('[data-appraisal-step]', btn => setAppraisalFromInput(getAppraisalPct() + parseInt(btn.dataset.appraisalStep, 10)));
+
+            // 紹介ルートの並び替え：選択中のボタンをもう一度押すと逆順。別のボタンに切り替えたときは通常の向きから
+            onTapAll('.route-sort-btn', btn => {
+                if (btn.dataset.routeSort === routeSortKey) routeSortReverse = !routeSortReverse;
+                else { routeSortKey = btn.dataset.routeSort; routeSortReverse = false; }
+                renderRoutesUI();
             });
-
-            // 紹介ルートの並び替え
-            document.querySelectorAll('.route-sort-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    sfxClick();
-                    // 選択中のボタンをもう一度押すと逆順。別のボタンに切り替えたときは通常の向きから
-                    if (btn.dataset.routeSort === routeSortKey) routeSortReverse = !routeSortReverse;
-                    else { routeSortKey = btn.dataset.routeSort; routeSortReverse = false; }
-                    renderRoutesUI();
-                });
-            });
-
-            // 1ヶ月営業実行（PCの実行バー／スマホの四角いボタン）
-            document.getElementById('btnExecuteTurn').addEventListener('click', onExecuteButton);
-            document.getElementById('btnExecuteTurnMobile').addEventListener('click', onExecuteButton);
-
-            // 通期査定モーダル閉じる
-            document.getElementById('btnCloseAssessment').addEventListener('click', () => {
-                sfxClick();
-                closeModal('modalAssessment');
-                finishHalfYearAndStartNextTerm();
-            });
-
-            // 部長室面談：辞令を聞く
-            document.getElementById('btnAskBossResult').addEventListener('click', resolveBossPromotionInterview);
-
             // まとめてフォロー・表示切替
-            document.getElementById('btnRouteFollowAll').addEventListener('click', followAllRoutes);
-            document.getElementById('btnRouteView').addEventListener('click', toggleRouteView);
-
-            // 紹介ルートカードのボタン（親密度アップ／遮断）はイベント委譲で処理
-            document.getElementById('routeListContainer').addEventListener('click', e => {
-                const btn = e.target.closest('[data-route-action]');
-                if (!btn) return;
+            onClick('btnRouteFollowAll', followAllRoutes);
+            onClick('btnRouteView', toggleRouteView);
+            // 紹介ルートカードのボタン（親密度アップ／遮断）
+            onClickInside('routeListContainer', '[data-route-action]', btn => {
                 const routeId = Number(btn.dataset.routeId);
                 if (btn.dataset.routeAction === 'follow') boostRouteIntimacy(routeId);
                 else if (btn.dataset.routeAction === 'drop') dropReferralRoute(routeId);
             });
+        }
+
+        // 今月の営業プラン（スタンス・スライダー・数値・プリセット）と、1ヶ月営業の実行
+        function bindPlanControls() {
+            // PCの実行バー／スマホの四角いボタン
+            onClick('btnExecuteTurn', onExecuteButton);
+            onClick('btnExecuteTurnMobile', onExecuteButton);
 
             // 電話スタンス切替ボタン（高額案件狙い・地方成約重視・気力温存電話のどれか1つ、再クリックで基本に戻る）
-            document.querySelectorAll('.phone-stance-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    sfxClick();
-                    const key = btn.dataset.phonestance;
-                    if (isPhoneStanceLocked(key)) {
-                        sfxWarning();
-                        showToast('超絶ビッグディールの期は、地方成約重視は選べません', 'rose');
-                        return;
-                    }
-                    state.phoneStance = togglePhoneStance(state.phoneStance, key);
-                    planEditKey = 'phone';
-                    updatePlanPreviewUI();
-                });
+            onTapAll('.phone-stance-btn', btn => {
+                const key = btn.dataset.phonestance;
+                if (isPhoneStanceLocked(key)) {
+                    sfxWarning();
+                    showToast('超絶ビッグディールの期は、地方成約重視は選べません', 'rose');
+                    return;
+                }
+                state.phoneStance = togglePhoneStance(state.phoneStance, key);
+                planEditKey = 'phone';
+                updatePlanPreviewUI();
             });
 
             // スライダー ＆ 数値入力同期（スライダーは目盛りが動くたびに短く振動。対応端末のみ）
-            document.getElementById('sliderPhone').addEventListener('input', e => { setPlanSliders(parseInt(e.target.value, 10), null, null); vibrateTick('phone', e.target.value); });
-            document.getElementById('numPhone').addEventListener('input', e => setPlanSliders(parseInt(e.target.value, 10) || 0, null, null));
-            document.getElementById('sliderEmail').addEventListener('input', e => { setPlanSliders(null, parseInt(e.target.value, 10), null); vibrateTick('email', e.target.value); });
-            document.getElementById('numEmail').addEventListener('input', e => setPlanSliders(null, parseInt(e.target.value, 10) || 0, null));
-            document.getElementById('sliderDoor').addEventListener('input', e => { setPlanSliders(null, null, parseInt(e.target.value, 10)); vibrateTick('door', e.target.value); });
-            document.getElementById('numDoor').addEventListener('input', e => setPlanSliders(null, null, parseInt(e.target.value, 10) || 0));
-
-            // ステップボタン
-            document.querySelectorAll('.step-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    sfxClick();
-                    vibrate(10);
-                    const [type, deltaStr] = btn.dataset.step.split(':');
-                    const delta = parseInt(deltaStr, 10);
-                    const { dailyPhone, dailyEmail, dailyDoor } = getCurrentPlanInputs();
-                    if (type === 'phone') setPlanSliders(dailyPhone + delta, null, null);
-                    if (type === 'email') setPlanSliders(null, dailyEmail + delta, null);
-                    if (type === 'door') setPlanSliders(null, null, dailyDoor + delta);
+            ['Phone', 'Email', 'Door'].forEach((name, index) => {
+                const setValue = value => setPlanSliders(...[0, 1, 2].map(i => (i === index ? value : null)));   // ほかの2つは null＝今のまま
+                document.getElementById(`slider${name}`).addEventListener('input', e => {
+                    setValue(parseInt(e.target.value, 10));
+                    vibrateTick(name.toLowerCase(), e.target.value);
                 });
+                document.getElementById(`num${name}`).addEventListener('input', e => setValue(parseInt(e.target.value, 10) || 0));
+            });
+
+            // ステップボタン（「査定を捌く」の±は data-appraisal-step で、別に登録している）
+            onTapAll('.step-btn[data-step]', btn => {
+                vibrate(10);
+                const [type, deltaStr] = btn.dataset.step.split(':');
+                const delta = parseInt(deltaStr, 10);
+                const { dailyPhone, dailyEmail, dailyDoor } = getCurrentPlanInputs();
+                if (type === 'phone') setPlanSliders(dailyPhone + delta, null, null);
+                if (type === 'email') setPlanSliders(null, dailyEmail + delta, null);
+                if (type === 'door') setPlanSliders(null, null, dailyDoor + delta);
             });
 
             // 戦術プリセットボタン
-            document.querySelectorAll('.preset-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    sfxClick();
-                    vibrate(15);
-                    const preset = btn.dataset.preset;
-                    if (PLAN_PRESETS[preset]) setPlanSliders(...PLAN_PRESETS[preset]);
-                });
+            onTapAll('.preset-btn', btn => {
+                vibrate(15);
+                const preset = PLAN_PRESETS[btn.dataset.preset];
+                if (preset) setPlanSliders(...preset);
             });
+        }
 
-            // 月次グラフ：カーソル位置（スマホはタップ・横なぞり）の月の数字を表示
+        // 月次グラフ：カーソル位置（スマホはタップ・横なぞり）の月の数字を表示。画面の幅が変わったら描き直す
+        function bindHistoryChart() {
             const chartCanvas = document.getElementById('historyCanvas');
             chartCanvas.addEventListener('pointermove', e => showChartTooltipAt(e.offsetX));
             chartCanvas.addEventListener('pointerdown', e => showChartTooltipAt(e.offsetX));
             chartCanvas.addEventListener('pointerleave', e => {
                 if (e.pointerType === 'mouse') drawHistoryChart();
             });
-
-            // ウィンドウリサイズ時のグラフ再描画
-            window.addEventListener('resize', () => {
-                drawHistoryChart();
-            });
+            window.addEventListener('resize', () => drawHistoryChart());
         }
 
         /**
