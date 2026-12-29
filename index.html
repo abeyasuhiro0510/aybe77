@@ -1433,7 +1433,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.14</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.16</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1801,7 +1801,7 @@
                         <li><strong>紹介ルートから案件が出る：</strong>保有した翌月から、毎月ときどき案件が出ます。<strong>ランクが高いほど出やすく</strong>、コンディション（絶好調・スランプ・覚醒など）でも変わります。1件決まると、続けてもう1件決まることもあります（連続成約）。</li>
                         <li><strong>紹介ルートの成約額：</strong>ランクが高いほど金額が大きくなります。まれにとても大きな成約が出る一方、赤字や、大きな赤字が出ることもあります。</li>
                         <li><strong>ランク：</strong>新しいルートは、ランクの低いものほど多く出ます。士業系（税理士法人・司法書士事務所）の名前のルートは、高ランクのことが多いです。しばらく付き合う（保有期間と取引が増える）とランクが判明し、ランク別に色分け表示されます。判明までの長さはルートごとに違います。</li>
-                        <li><strong>紹介ルートのタイプ：</strong>どのルートも、大当たり型・標準型・安定型のどれかで、ランクと一緒に判明します。<strong>月ごとの平均の数字はどのタイプも同じ</strong>です。
+                        <li><strong>紹介ルートのタイプ：</strong>どのルートも、大当たり型・標準型・安定型のどれかで、ランクと一緒に判明します。標準型と安定型は、月ごとの平均の数字が同じです。<strong>大当たり型は平均が高い</strong>かわりに、一度も決まらないまま消えることもあります。
                             <span class="block mt-1">・<strong class="text-orange-300">Aggressive（大当たり型）</strong>：案件は出にくいかわりに、大きな数字が出やすい。赤字も多め。</span>
                             <span class="block">・<strong class="text-blue-400">Balanced（標準型）</strong>：ふつう。</span>
                             <span class="block">・<strong class="text-teal-300">Conservative（安定型）</strong>：案件が出やすく、金額は小さめで安定。赤字も少なめ。</span></li>
@@ -2154,7 +2154,10 @@
         const ROUTE_AMOUNT_MULT = 0.8;          // 紹介ルート（別箱）のプラスの成約額は ×0.8（赤字はそのまま）
         const ROUTE_GAIN_PROB_MULT = 0.9;       // 新しい紹介ルート（別箱）が手に入る確率は ×0.9（紹介営業・休日飛込・役職・親密度あふれ）
         const ROUTE_GRADE_AMOUNT_MULT = { D: 1.1, E: 1.1 };   // ランク別の上乗せ（D・Eは ×1.1。合わせて ×0.88）
-        function getRouteAmountMult(grade) { return ROUTE_AMOUNT_MULT * (ROUTE_GRADE_AMOUNT_MULT[grade] ?? 1); }
+        function getRouteAmountMult(grade, style = 'balanced') {
+            const st = ROUTE_STYLES[style];
+            return ROUTE_AMOUNT_MULT * (ROUTE_GRADE_AMOUNT_MULT[grade] ?? 1) * (st.gradeAmountMult?.[grade] ?? st.amountMult ?? 1);
+        }
 
         function routeChainProb(grade, amount) {
             const rule = ROUTE_CHAIN_RULES.find(r => amount <= r.maxAmount);
@@ -2443,10 +2446,11 @@
 
         // 紹介ルートのタイプ（ランクとは別に、どのランクでも Aggressive・Balanced・Conservative が1/3ずつ）
         //   hitMult：数値を引ける確率の倍率 ／ deficitMult：赤字案件（大型赤字を含む）の1件あたりの確率の倍率
-        //   金額の曲線は ROUTE_GRADES の styleCurves（Balanced は amountCurve）。どのタイプも1箱・1ヶ月の平均の数字（赤字・連続成約込み）が
-        //   同じランクの Balanced と同じになるよう合わせてある
+        //   amountMult：プラスの成約額に掛ける倍率（赤字はそのまま。連続成約の確率は、掛ける前の金額で決める） ／ gradeAmountMult：ランク別に変えるとき
+        //   金額の曲線は ROUTE_GRADES の styleCurves（Balanced は amountCurve）。amountMult を掛ける前は、どのタイプも1箱・1ヶ月の平均の数字
+        //   （赤字・連続成約込み）が同じランクの Balanced と同じ。Aggressive は当たりにくいぶん親密度が戻らず早く消えるので、金額を1.5倍（Aランクは2倍）にして埋めている
         const ROUTE_STYLES = {
-            aggressive:   { label: 'Aggressive',   jp: '大当たり型', prob: 1 / 3, hitMult: 0.6, deficitMult: 3,   textClass: 'text-orange-300' },
+            aggressive:   { label: 'Aggressive',   jp: '大当たり型', prob: 1 / 3, hitMult: 0.6, deficitMult: 3, amountMult: 1.5, gradeAmountMult: { A: 2 }, textClass: 'text-orange-300' },
             balanced:     { label: 'Balanced',     jp: '標準型',     prob: 1 / 3, hitMult: 1.0, deficitMult: 1,   textClass: 'text-blue-400' },
             conservative: { label: 'Conservative', jp: '安定型',     prob: 1 / 3, hitMult: 1.5, deficitMult: 0.5, textClass: 'text-teal-300' }
         };
@@ -7677,7 +7681,7 @@
                     let piped = 0;
                     while (drawAgain && dealNum + piped < ROUTE_CHAIN_MAX_DEALS) {
                         const routeRaw = drawRouteDealAmount(route.grade, getRouteStyleKey(route));
-                        const routeAmountMult = getRouteAmountMult(route.grade);
+                        const routeAmountMult = getRouteAmountMult(route.grade, getRouteStyleKey(route));
                         // 1件目だけ、見込案件になることがある（連続成約の2件目からは、その場で決まる）
                         if (dealNum + piped === 0 && routeRaw > 0 && shouldBecomePipeline('referral')) {
                             piped = 1;
