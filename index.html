@@ -1433,7 +1433,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.12</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.14</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1823,7 +1823,7 @@
                         <li><strong>見込案件とは：</strong>電話・反響DM・紹介ルート・一括査定の話の一部は、その場では決まらず<strong>見込案件</strong>になり、翌月から交渉できます（紹介ルートからは、まれです）。交渉そのものに気力は使いません。</li>
                         <li><strong>お客様の本気度：</strong>数字では見えません。<strong>お客様の言葉と、その変わり方</strong>から読んでください。中には、本音とちがうことを言うお客様もいます。</li>
                         <li><strong>できることは4つ：</strong>
-                            <span class="block mt-1">・<strong>強気に出る</strong>：見込額が上がり、信頼が下がります。信頼がなくなると、その場で破談になります。</span>
+                            <span class="block mt-1">・<strong>強気に出る</strong>：見込額が大きく上がり、信頼が下がります。信頼がなくなると、その場で破談になります。</span>
                             <span class="block">・<strong>譲歩する</strong>：見込額が下がり、信頼が上がります。</span>
                             <span class="block">・<strong>信頼を高める</strong>：今月は条件の話をせず、翌月に信頼が大きく上がります。</span>
                             <span class="block">・<strong>契約を詰める</strong>：一発勝負です。決まれば、見込額がそのまま成績になります。信頼が高いほど決まりやすく、断られると破談になります。絶好調なら決まりやすく、スランプや腐りかけだと決まりにくくなります。</span></li>
@@ -1832,7 +1832,7 @@
                         <li><strong>言葉の読み方：</strong>同じ気持ちでも、お客様の言葉には少しゆらぎがあります。1回の言葉で決めつけず、何回かの流れで見て、もう一度押すか、契約を詰めるかを見極めてください。</li>
                         <li><strong>月をまたぐと：</strong>話が流れて、破談になることがあります。信頼が低いほど、また、持ち越すほど流れやすくなります。</li>
                         <li><strong>放っておくと：</strong>今月まだ手を付けていない案件があると、「見込管理」の件数が黄色くなります。何もしないで月をまたぐと、信頼が大きく下がります。</li>
-                        <li><strong>成約すると：</strong><strong>その場で通期の数字に入り、気力も回復します</strong>。内容は、その月のレポートにまとめて出ます。絶好調などのコンディションと期の方針は、<strong>見込案件になった月のもの</strong>が、はじめから見込額に入っています。紹介ルートからの案件なら、そのルートの取引と親密度にも入ります。</li>
+                        <li><strong>成約すると：</strong><strong>その場で通期の数字に入り、気力も回復します</strong>。ただし、<strong>100万円未満の小さな契約では、気力は回復しません</strong>（利益が少ないのに、事務作業に追われるため）。内容は、その月のレポートにまとめて出ます。絶好調などのコンディションと期の方針は、<strong>見込案件になった月のもの</strong>が、はじめから見込額に入っています。紹介ルートからの案件なら、そのルートの取引と親密度にも入ります。</li>
                         <li><strong>破談になると：</strong>見込額が大きいほど、気力が減ります。紹介ルートからの案件は、親密度も少し下がります。気力がマイナスになっても、退職の抽選はその月の営業を実行したあとです。</li>
                         <li><strong>その場で決まる契約：</strong>赤字の案件、紹介ルートの連続成約の2件目から、超絶ビッグディールの期の成約、ゲームの最後の月の成約は、見込案件になりません。最後の月に残った見込案件は、気力を減らさずに終わります。</li>
                     </ul>
@@ -6942,6 +6942,7 @@
         const PIPE_SHARE = { phone: 0.30, dm: 0.30, referral: 0.05 };   // プラスの成約のうち、見込案件になる割合（電話・反響DM・紹介ルート）
         const IKKATSU_PIPE_PROB = 0.07;          // 一括査定が届いたときに、見込案件になる確率（その場で成約する確率とは別）
         const PIPE_WIN_ENERGY = 10;              // 成約したときの気力の回復（計上による回復とは別）
+        const PIPE_WIN_ENERGY_FROM = 100;        //   見込額がこの金額（万円）未満の契約では回復しない（利益が少ないのに、事務作業に追われる）
         const PIPE_LOSS_RATE = 0.01;             // 破談で減る気力 ＝ 見込額（下げる前の額が大きければそちら）の1%
         const PIPE_LOSS_MIN = 1;
         const PIPE_LOSS_MAX = 15;
@@ -6959,7 +6960,7 @@
         // 信頼度は、案件ごとに決まった下がりやすさ（dropBase）に、押すたびの揺れを足す。下がりやすさは信頼度とは関係なく決まり、画面には出さない
         // 強気と譲歩を合わせた回数には、月ごとの上限がある（PIPE_MOVE_MAX）
         const PIPE_STEP = {
-            pushMultMin: 0.05, pushMultMax: 0.30,     // 強気に出る：上がる見込額の倍率（平均 +0.175倍）
+            pushMultMin: 0.15, pushMultMax: 0.45,     // 強気に出る：上がる見込額の倍率（平均 +0.30倍。破談の怖さと、成約の気力回復を逃すぶんを埋める大きさ）
             yieldMultMin: 0.05, yieldMultMax: 0.25,   // 譲歩する：下がる見込額の倍率（平均 -0.15倍）
             dropMin: 0, dropMax: 12,                  // 案件ごとの下がりやすさ（この中から1つ。平均6）
             swing: 5,                                 // 押すたびの信頼度の揺れ（±）
@@ -6977,7 +6978,7 @@
         ];
         // 会心・失言のときの動き：[見込額の倍率の下限, 上限, 信頼度の動きに掛ける倍率]。ふつうのときは PIPE_STEP のまま
         const PIPE_SKILL_MOVES = {
-            push: { crit: [0.25, 0.35, 0], miss: [0.05, 0.10, 1.5] },
+            push: { crit: [0.45, 0.55, 0], miss: [0.05, 0.10, 1.5] },
             yield: { crit: [0.05, 0.05, 1.5], miss: [0.20, 0.25, 0.5] }
         };
         const PIPE_SKILL_TEXTS = {               // 押した直後に、カードに出すひと言
@@ -7331,14 +7332,15 @@
                     if (spawned) state.routes.push(spawned);
                 }
             }
-            if (!hasInfiniteEnergy()) {
+            const gainEnergy = !hasInfiniteEnergy() && amount >= PIPE_WIN_ENERGY_FROM ? PIPE_WIN_ENERGY : 0;
+            if (gainEnergy > 0) {
                 const healed = Math.max(0, Math.min(PIPE_WIN_ENERGY, state.baseEnergy - state.energy));
                 state.energy += healed;
                 addTermOverflow(PIPE_WIN_ENERGY - healed);   // 上限からあふれた分は器へ
                 mp.wins++;
-            }
+            } else if (!hasInfiniteEnergy()) mp.smallWins = (mp.smallWins || 0) + 1;
             mp.notes.push(...notes);
-            return { kind: 'win', amount, name: item.name };
+            return { kind: 'win', amount, name: item.name, energy: gainEnergy };
         }
         function finishPipelineAction() {
             updateAllUI();
@@ -7493,6 +7495,7 @@
             // pre：演出で数字を積み上げない（もう通期に入っている）
             eventNotes.push(...pre.notes);
             if (pre.wins > 0) eventNotes.push(gainNote(`😊 粘り強い交渉が${pre.wins > 1 ? `${pre.wins}件` : ''}実った。胸の奥が熱くなる（気力+${pre.wins * PIPE_WIN_ENERGY}）`));
+            if (pre.smallWins > 0) eventNotes.push(`📄 小さな契約${pre.smallWins > 1 ? `${pre.smallWins}件` : ''}の書類づくりに追われた。利益のわりに手間がかかり、気力は戻らなかった`);
             pre.lines.forEach(d => { dealDetails.push(d.line); dealEvents.push({ channel: 'pre', amount: d.amount, count: 1, line: d.line, pre: true }); });
 
             // 成約1件を月次集計に反映
@@ -8426,7 +8429,7 @@
         function holdPipelineFx(before, result) {
             if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             const win = result.kind === 'win';
-            const energy = hasInfiniteEnergy() ? 0 : (win ? PIPE_WIN_ENERGY : -result.loss);
+            const energy = hasInfiniteEnergy() ? 0 : (win ? result.energy : -result.loss);
             pipeFx = { before, sales: win ? result.amount : 0, energy };
             if (win) setSalesBoard(before.term, before.career);
             if (energy) { hideEnergyDrainMarks(); renderEnergyGaugeValue(before.energy, state.baseEnergy); energyShownValue = null; }
@@ -10969,7 +10972,7 @@
             upgradePipeline(item);
             const open = isPipelineOpen(item);
             const loss = calcPipelineLoss(item);
-            const move = act => act === 'push' ? '<span class="inline-block">見込額↑↑</span> <span class="inline-block">信頼↓</span>' : '<span class="inline-block">見込額↓↓</span> <span class="inline-block">信頼↑</span>';
+            const move = act => act === 'push' ? '<span class="inline-block">見込額↑↑↑</span> <span class="inline-block">信頼↓</span>' : '<span class="inline-block">見込額↓↓</span> <span class="inline-block">信頼↑</span>';
             const btn = (act, icon, label, sub, cls) => `<button type="button" data-pipe-action="${act}" data-pipe-id="${item.id}" ${canPlayPipeline(item, act) ? '' : 'disabled '}class="pipe-btn min-w-0 px-1.5 py-1 rounded-xl font-extrabold transition flex items-center justify-center gap-1.5 ${cls}"><span class="text-lg leading-none max-[359px]:hidden lg:hidden xl:inline">${icon}</span><span class="min-w-0 text-left"><span class="block text-[13px] leading-tight whitespace-nowrap">${label}</span><span class="block font-num text-[10px] leading-tight font-bold opacity-85 mt-0.5">${sub}</span></span></button>`;
             const left = getPipelineMovesLeft(item), spent = left === 0 ? '今月はここまで' : '';
             const buttons = `<div class="h-[16px] flex items-center justify-between gap-2 whitespace-nowrap"><span data-pipe-skill class="pipe-skill text-[13px] leading-none font-black ${item.lastSkill === 'crit' ? 'text-emerald-300' : 'text-rose-300'}">${item.skillText || ''}</span><span data-pipe-moves class="text-[11px] leading-none font-bold ${left === 0 ? 'text-rose-300' : 'text-slate-400'}">${left === 0 && item.skillText ? '' : '強気・譲歩　'}${left === 0 ? '今月はここまで' : `あと<strong class="font-num text-[13px] font-black text-slate-200 mx-0.5">${left}</strong>回`}</span></div>
@@ -11013,7 +11016,7 @@
                     <div class="mt-1.5 text-sm font-extrabold text-white">${r.name}</div><div class="mt-1 text-xs text-slate-400">${scene}</div></div>
                 <div class="duel-step" style="--d:0.9s"><div class="text-3xl leading-none mb-2">${win ? '🎉' : '💔'}</div><div class="text-lg font-black ${cls}">${win ? '契約成立！' : '破談…'}</div>
                     ${win ? `<div class="mt-1 font-num text-2xl font-black ${cls}">${formatSignedAmount(r.amount)}</div>` : `<div class="mt-1 text-sm text-slate-300">${r.text}</div>`}
-                    <div class="mt-1 text-xs font-bold ${cls}">${win ? (hasInfiniteEnergy() ? '' : `気力+${PIPE_WIN_ENERGY}`) : `気力${r.loss > 0 ? `-${r.loss}` : '±0'}`}</div></div>
+                    <div class="mt-1 text-xs font-bold ${win && !r.energy ? 'text-slate-400' : cls}">${win ? (hasInfiniteEnergy() ? '' : r.energy ? `気力+${r.energy}` : '小さな契約の事務作業に追われ、気力は回復しない') : `気力${r.loss > 0 ? `-${r.loss}` : '±0'}`}</div></div>
                 <button type="button" id="btnPipeResultClose" class="duel-step w-full py-3 rounded-xl border-2 border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 text-sm font-extrabold text-sky-300 transition" style="--d:1.2s">閉じる</button>`;
             openModal('modalPipeResult');
             const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
