@@ -1464,7 +1464,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.21</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.22</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1854,7 +1854,8 @@
                     <ul class="list-disc list-inside space-y-1">
                         <li><strong>見込案件とは：</strong>電話・反響DM・紹介ルート・一括査定の話の一部は、その場では決まらず<strong>見込案件</strong>になり、翌月から交渉できます（紹介ルートからは、まれです）。交渉そのものに気力は使いません。</li>
                         <li><strong>お客様の本気度：</strong>数字では見えません。<strong>お客様の言葉と、その変わり方</strong>から読んでください。同じ気持ちでも言葉には少しゆらぎがあり、中には、本音とちがうことを言うお客様もいます。</li>
-                        <li><strong>お客様は5タイプ：</strong>強気が効く人、嫌う人、待てない人、信頼で決める人、値引きが逆効果の人がいます。<strong>👤の「どんな人か」がヒント</strong>です。どのタイプだったかは、勝負がついたあとに分かります。</li>
+                        <li><strong>お客様は5タイプ：</strong>強気が効く人、嫌う人、待てない人、信頼で決める人、値引きが逆効果の人がいます。どのタイプだったかは、勝負がついたあとに分かります。</li>
+                        <li><strong>お客様の読み方：</strong>カードに出る<strong>手がかりは、どれも2つのタイプに取れます</strong>。👤第一印象だけでは決まりません。はじめて強気に出たとき（🔥）、譲歩したとき（🤝）、月をまたいだとき（⏳）に、手がかりが1つずつ増えます。重なるところを探すと絞れますが、探るほど、怒らせたり、金額が下がったりもします。たまに、見かけによらないお客様もいます。</li>
                         <li><strong>できることは4つ：</strong>
                             <span class="block mt-1">・<strong>強気に出る</strong>：見込額が上がり、信頼が下がります。<strong>続けるほど、上がる額が大きくなります</strong>。ただし、怒らせて破談になる危険も大きくなります。信頼が低いときほど危険です。まれに、その場で即決になります。</span>
                             <span class="block">・<strong>譲歩する</strong>：見込額が下がり、信頼が上がります。「流れ」ははじめに戻ります。<strong>強気のあとに譲ると「貸し」になり</strong>、次の強気が通りやすくなります。</span>
@@ -3083,6 +3084,7 @@
                 pipelines: [],             // 見込案件（見込管理で交渉する）
                 nextPipelineId: 1,
                 pipeStreak: 0,             // 見込案件の連続成約（破談で0に戻る）
+                pipeClueRecent: [],        // 最近出したお客様の手がかり（同じ文を続けて出さない）
                 monthPipe: null,           // 今月すでに確定した見込案件の成約・破談（営業を実行すると、その月の成績に合流する）
                 judgeSeed: null,           // 期末の判定（査定・課長面談・降格のショック）の運。月の結果といっしょに決めて保存する
                 pendingAdvance: false,     // 月の結果は出たが、翌月へ進む（または通期査定）前の状態（自動セーブの再開用）
@@ -7082,7 +7084,7 @@
          *   成約の一部は、その場で決まらず「見込案件」になり、強気に出る・譲歩する・信頼を高める・契約を詰める の4つで交渉する
          *   面白さの骨組み：
          *     1. 強気は続けるほど、上がる額も、怒らせる危険も大きくなる（どこで止めるかを、自分で決める）
-         *     2. お客様は5タイプ。効く手がちがうので、決まった手順では勝てない（カードの「どんな人か」がヒント）
+         *     2. お客様は5タイプ。効く手がちがうので、決まった手順では勝てない（手がかりはどれも2通りに取れるので、反応を見て絞る）
          *     3. 契約書を出すと、決まる見込みが目の前で上下してから決まる（rollClosePath。上下しても、決まる確率は変わらない）
          *     4. 思わぬ良いこと：会心・その場で即決・話が2倍や3倍・連続成約の勢い
          *   信頼度・タイプ・本音とちがうことを言うお客様かどうかは、勝負がつくまで画面に出さない
@@ -7105,24 +7107,72 @@
             [0.15, 13, 24]                       // 難航薄望
         ];
         const PIPE_TRUST_IKKATSU = -30;          // 一括査定の案件
-        // お客様のタイプ（画面には hints だけを出し、名前と tip は勝負がついたあとに見せる）
+        // お客様のタイプ（画面には手がかり（PIPE_CLUES）だけを出し、名前と tip は勝負がついたあとに見せる）
         //   gain 強気で上がる額／drop 強気で下がる信頼／anger 強気で怒らせる確率／yCost 譲歩で下がる額／yTrust 譲歩で上がる信頼／boost 信頼を高める効き目（すべて倍率）
         //   out 月をまたぐときに流れる確率（%）／fresh 最初の月に詰めたときの上乗せ（%。1手ごとに半分になる）
         const PIPE_TYPES = {
-            soft: { name: '押しに弱いお客様', tip: '強気が効く。ただし、待つと家族に止められる', gain: 1, drop: 0.5, anger: 0.6, yCost: 1, yTrust: 0.5, boost: 0.4, out: 20, fresh: 0,
-                hints: ['「はい…そうですよね…」と、何を言っても断れない', '営業の電話を、いつも最後まで聞いてしまうらしい', '「断るの、苦手なんです」と本人が笑っていた', '使っていないサブスクが、7つもあるらしい', '勧められるまま、壺を買ったことがあるという'] },
-            savvy: { name: '相場に詳しいお客様', tip: '強気は嫌われる。少し譲ると、一気に話が進む', gain: 0.8, drop: 1.4, anger: 1.4, yCost: 0.7, yTrust: 1.8, boost: 1, out: 0, fresh: 0,
-                hints: ['近所の成約価格を、全部ノートにまとめてきた', '仲介手数料の上限を、こちらより先に言った', 'かばんから、電卓が出てきた', '「その数字の根拠は？」と、二度聞かれた', '不動産投資の本に、付せんがびっしり貼ってある'] },
-            hasty: { name: 'せっかちなお客様', tip: '早く詰めるほど決まる。待たせると、いなくなる', gain: 1, drop: 1.2, anger: 1, yCost: 1, yTrust: 0.7, boost: 0.4, out: 35, fresh: 15,
-                hints: ['話の途中で、もう3回も時計を見ている', '「で、いつ決まります？」が口ぐせらしい', 'メールの返信が、1分で来る', 'エレベーターの「閉」を、連打していた', '説明書は読まない、と言い切った'] },
-            loyal: { name: '人で決めるお客様', tip: '信頼を高めるほど、よく効く。待っても逃げない', gain: 1, drop: 1.1, anger: 1, yCost: 1, yTrust: 0.8, boost: 1.5, out: -10, fresh: 0,
-                hints: ['世間話が30分続いた。帰り際に、漬物をもらった', '「誰から買うかが大事」と、何度も言う', '10年前の担当者の名前を、今も覚えている', '年賀状を、今も200枚書いているらしい', 'まず、こちらの出身地を聞かれた'] },
-            rich: { name: '見栄っ張りなお客様', tip: '強気ほど喜ぶ。値引きの話は、かえって興ざめ', gain: 2, drop: 1, anger: 1, yCost: 1.4, yTrust: 0.2, boost: 0.5, out: 10, fresh: 0,
-                hints: ['腕時計が、こちらの月収より高い', '「一番いいのを持ってきて」と言われた', '車の自慢が、15分続いた', '「安いのは、逆に不安でね」と笑った', '名刺の肩書きが、5つある'] }
+            soft: { name: '押しに弱いお客様', tip: '強気が効く。ただし、待つと家族に止められる', gain: 1, drop: 0.4, anger: 0.4, yCost: 1, yTrust: 0.5, boost: 0.4, out: 20, fresh: 0 },
+            savvy: { name: '相場に詳しいお客様', tip: '強気は嫌われる。少し譲ると、一気に話が進む', gain: 0.8, drop: 1.6, anger: 2, yCost: 0.7, yTrust: 2.2, boost: 1, out: 0, fresh: 0 },
+            hasty: { name: 'せっかちなお客様', tip: '早く詰めるほど決まる。待たせると、いなくなる', gain: 1, drop: 1.2, anger: 1, yCost: 1, yTrust: 0.7, boost: 0.4, out: 40, fresh: 20 },
+            loyal: { name: '人で決めるお客様', tip: 'すぐ詰めると身構える。信頼を高めるほど、よく効く', gain: 1, drop: 1.1, anger: 1, yCost: 1, yTrust: 0.8, boost: 1.7, out: -10, fresh: -8 },
+            rich: { name: '見栄っ張りなお客様', tip: '強気ほど喜ぶ。値引きの話は、かえって興ざめ', gain: 1.8, drop: 0.7, anger: 0.7, yCost: 1.6, yTrust: 0.2, boost: 0.5, out: 10, fresh: 0 }
         };
+        // お客様の手がかり：[当てはまる2つのタイプ, 文…]。どの文も2通りに取れるので、1つだけではタイプは決まらない（ボタンを押して反応を見るほど絞れる）
+        //   miss：見かけによらない（当てはまらないタイプの文が出る）割合。4種類とも、1つの案件につき1回だけ出る
+        const PIPE_CLUES = {
+            first: { icon: '👤', miss: 0.2, texts: [   // 第一印象（はじめから見えている）
+                ['soft savvy', '「うーん…」と、資料を見つめて黙り込んだ', '質問は少ないが、メモだけは取っている', '「ほかの方は、どうされてます？」と聞かれた'],
+                ['soft hasty', '説明の途中から、ずっとうなずいている', '「はい、はい」と、返事がやけに早い', '電話をかけると、2コールで出てくれる'],
+                ['soft loyal', '帰り際に、お茶菓子を持たせてくれた', '何を話しても、にこにこ聞いてくれる', '雨の日に行ったら、タオルを貸してくれた'],
+                ['soft rich', '「いいですねえ」と、何を見せてもほめる', 'いちばん高いプランの資料を、手に取った', '玄関に、高そうな置物がずらりと並んでいる'],
+                ['savvy hasty', 'あいさつもそこそこに、「で、いくらです？」', '質問が、次から次へと飛んでくる', '「結論から言ってください」と言われた'],
+                ['savvy loyal', 'こちらの経歴を、細かく聞かれた', '「前の担当さんは、ひどくてね」と言われた', '名刺を、裏までじっくり読んでいる'],
+                ['savvy rich', '「この辺の物件なら、だいたい知ってる」と言う', '「ほかにも何件か、持ってるんでね」と言われた', '経済新聞を広げて、待っていた'],
+                ['hasty loyal', '約束の30分前に、もう来ていた', '「細かい話はいいから」と、笑っている', 'その日のうちに、お礼の電話が来た'],
+                ['hasty rich', '腕時計を、何度もちらちら見ている', '「忙しくてね」が、口ぐせらしい', '商談中も、電話がひっきりなしに鳴る'],
+                ['loyal rich', '昔の仕事の話が、なかなか終わらない', '家族の写真を、順番に見せてくれた', '「おたくの上の人とも、知り合いでね」と言う']
+            ] },
+            push: { icon: '🔥', miss: 0.1, texts: [   // はじめて強気に出たときの反応
+                ['soft savvy', '「そう、ですか…」と、しばらく黙った', '金額の欄を、じっと見つめている'],
+                ['soft hasty', '「まあ、それなら」と、あっさりうなずいた', '「わかりました、わかりました」と、早口で返された'],
+                ['soft loyal', '「あなたが言うなら…」と、小さく笑った', '困った顔で、お茶をつぎ足してくれた'],
+                ['soft rich', '「やっぱり、そのくらいはしますよね」とうなずいた', 'まんざらでもない顔をしている'],
+                ['savvy hasty', '「理由を、手短に」と返された', 'ペンの先で、机をこつこつ叩いている'],
+                ['savvy loyal', '急に、敬語がかたくなった', '「それは、誰が決めた金額ですか」と聞かれた'],
+                ['savvy rich', '「ふうん、強気だね」と、口の端で笑った', '背もたれに、ゆっくり体をあずけた'],
+                ['hasty loyal', '「そういう駆け引きは、いいから」と言われた', 'ため息をついて、窓の外を見た'],
+                ['hasty rich', '「いいから、続けて」と、あごで促された', '「細かいことは気にしない」と、手を振った'],
+                ['loyal rich', '「そう来ましたか」と、目を細めた', '「そこまで言ってくれるのか」と、身を乗り出した']
+            ] },
+            yield: { icon: '🤝', miss: 0.1, texts: [   // はじめて譲歩したときの反応
+                ['soft savvy', '「助かります」と言いながら、手元で何か書いた', '何度も、金額を見直している'],
+                ['soft hasty', '「じゃあ、もうそれで」と言いかけて、やめた', '返事だけは、やけに早かった'],
+                ['soft loyal', '「なんだか、悪いですね」と頭を下げられた', '「無理、してませんか」と心配された'],
+                ['soft rich', '「そんなに安くて、大丈夫？」と聞かれた', '笑ってはいるが、目が泳いでいる'],
+                ['savvy hasty', '「最初から、そう言ってくれれば」と言われた', '「で、そこからは？」と、すぐに聞かれた'],
+                ['savvy loyal', '「正直な方ですね」と、うなずかれた', '少しだけ、声がやわらかくなった'],
+                ['savvy rich', '「へえ、下がるんだ」と、片方の眉を上げた', '「その分、どこを削ったの？」と聞かれた'],
+                ['hasty loyal', '「そういうのは、いいですよ」と手を振られた', '「気を使わなくていいから」と言われた'],
+                ['hasty rich', '「値段の話は、もういいよ」と言われた', '返事の前に、話題を変えられた'],
+                ['loyal rich', '「そこまで、しなくていいのに」と言われた', '「うちは、安さで選んでないから」と言われた']
+            ] },
+            wait: { icon: '⏳', miss: 0.1, texts: [   // はじめて月をまたいだときの様子
+                ['soft savvy', '「ほかの会社の話も、聞いてみました」と言う'],
+                ['soft hasty', '「あの、どうなりました？」と、電話が来た'],
+                ['soft loyal', '「お待ちしてました」と、玄関で迎えられた'],
+                ['soft rich', '「知り合いに、いろいろ言われちゃって」と言う'],
+                ['savvy hasty', '先月の資料に、もう書き込みがしてある'],
+                ['savvy loyal', '先月話したことを、細かく覚えていた'],
+                ['savvy rich', '「あれから、ほかも見てきたよ」と言われた'],
+                ['hasty loyal', '「遅かったじゃない」と、笑って言われた'],
+                ['hasty rich', '「今日は、30分しかないんだ」と言われた'],
+                ['loyal rich', '「友達にも、この話をしたよ」と言われた']
+            ] }
+        };
+        const PIPE_CLUE_MEMORY = 12;             // 最近この数だけ出した文は、なるべく出さない
         // 強気に出る：続けた回数（流れ）ごとに、上がる見込額の倍率。続けるほど一気に大きくなる
         const PIPE_PUSH_GAIN = [0.20, 0.30, 0.45, 0.70, 1.10];
-        const PIPE_PUSH_SPREAD = 0.3;            //   押すたびの揺れ（±30%）
+        const PIPE_PUSH_SPREAD = 0.5;            //   押すたびの揺れ（±50%。上がった額だけでは、お客様のタイプは決めきれない）
         const PIPE_DROP = [3, 11];               // 強気で下がる信頼度：案件ごとに、この中から1つ
         const PIPE_DROP_SWING = 4;               //   押すたびの揺れ（±）
         const PIPE_DROP_CHAIN = 0.12;            //   流れが1つ進むごとに、下がり方が12%大きくなる
@@ -7322,10 +7372,24 @@
             state.pipelines.push(item);
             return item;
         }
-        // お客様のタイプ（非公開）と、カードに出す「どんな人か」
+        // お客様のタイプ（非公開）と、カードに出す第一印象
         function setPipelineType(item) {
             item.type = rollPipelineType();
-            item.hintText = pickVariedText(`pipeHint_${item.type}`, getPipeType(item).hints);
+            item.clues = [];
+            addPipelineClue(item, 'first');
+        }
+        // 手がかりを1つ足す（同じ種類は、1つの案件につき1回だけ）
+        function addPipelineClue(item, kind) {
+            if (item.clues.some(c => c.kind === kind)) return false;
+            const def = PIPE_CLUES[kind], miss = Math.random() < def.miss;
+            // もう出した2つと同じ組み合わせは選ばない（手がかりが増えれば、かならず絞り込める）
+            const all = def.texts.filter(([types]) => types.split(' ').includes(item.type) !== miss && !item.clues.some(c => c.types === types))
+                .flatMap(([types, ...texts]) => texts.map(text => ({ types, text })));
+            const recent = state.pipeClueRecent || [], fresh = all.filter(c => !recent.includes(c.text));
+            const list = fresh.length > 0 ? fresh : all, clue = list[randInt(0, list.length - 1)];
+            item.clues.push({ kind, miss, ...clue });
+            state.pipeClueRecent = [...recent, clue.text].slice(-PIPE_CLUE_MEMORY);
+            return true;
         }
         function initPipelineTalk(item) {
             setPipelineType(item);
@@ -7350,6 +7414,11 @@
         // 前の版のセーブの案件を、いまの形に直す（見込額はそのまま。信頼度は引き直す）
         function upgradePipeline(item) {
             if (item.trust !== undefined) {
+                if (item.type !== undefined && !item.clues) {   // ヒントが1つだけだった版のセーブ（タイプはそのまま）
+                    delete item.hintText;
+                    item.clues = [];
+                    addPipelineClue(item, 'first');
+                }
                 if (item.type === undefined) {   // お客様のタイプがなかった版のセーブ
                     setPipelineType(item);
                     item.dropBase = randInt(...PIPE_DROP);
@@ -7488,6 +7557,7 @@
                 item.carryCount += 1;
                 if (item.boostReserved) item.trust = Math.max(item.trust, Math.min(PIPE_TRUST_CAP, item.trust + Math.round(randInt(...PIPE_BOOST_TRUST) * getPipeType(item).boost)));
                 else if (!item.actedThisMonth) item.trust = Math.max(1, item.trust - PIPE_NEGLECT_TRUST);
+                addPipelineClue(item, 'wait');
                 item.actedThisMonth = item.movedThisMonth = item.boostReserved = false;
                 item.moveCount = item.chain = item.lastGain = 0;
                 item.credit = false;
@@ -7510,7 +7580,7 @@
             removePipeline(item);
             state.pipeStreak = 0;
             mp.notes.push(lossNote(`💔 見込案件が破談「${item.name}」：${text}${loss > 0 ? `（気力-${loss}）` : ''}`));
-            return { kind: 'lose', loss, name: item.name, text, amount: getPipelineAmount(item), type: item.type, ...extra };
+            return { kind: 'lose', loss, name: item.name, text, amount: getPipelineAmount(item), type: item.type, odd: item.clues[0].miss, ...extra };
         }
         // 成約：画面に見えている見込額のまま、通期・通算へすぐに足す（コンディションや方針の倍率は、案件が生まれたときに入れてある）
         // jackpot は、話が大きくなったときの倍率（1 なら、なし）
@@ -7552,7 +7622,7 @@
                 mp.wins++;
             } else if (!hasInfiniteEnergy()) mp.smallWins = (mp.smallWins || 0) + 1;
             mp.notes.push(...notes);
-            return { kind: 'win', amount, name: item.name, energy: gainEnergy, type: item.type, streak: state.pipeStreak, ...extra };
+            return { kind: 'win', amount, name: item.name, energy: gainEnergy, type: item.type, odd: item.clues[0].miss, streak: state.pipeStreak, ...extra };
         }
         function finishPipelineAction() {
             updateAllUI();
@@ -7609,6 +7679,7 @@
             const skill = rollPipeSkill(), before = getPipelineAmount(item);
             const result = act === 'push' ? pushPipeline(item, skill) : yieldPipeline(item, skill);
             if (result) return result;
+            item.newClue = addPipelineClue(item, act) ? act : '';
             item.moveCount++;
             item.lastGain = getPipelineAmount(item) - before;
             item.lastSkill = skill;
@@ -11519,7 +11590,7 @@
                         <div class="leading-none"><span class="block text-[10px] font-bold text-slate-400 mb-1">見込額</span><strong class="text-2xl font-black text-amber-300">${getPipelineAmount(item).toLocaleString()}</strong><span class="text-xs font-bold text-amber-300">万円</span><span class="text-[11px] font-bold text-slate-400">（${item.profitMult.toFixed(2)}倍）</span>${pipeJustActed === item.id && item.lastGain ? `<span data-pipe-gain class="pipe-skill inline-block ml-1 text-[13px] font-black ${item.lastGain > 0 ? 'text-emerald-300' : 'text-rose-300'}">${item.lastGain > 0 ? '+' : ''}${item.lastGain.toLocaleString()}</span>` : ''}</div>
                         <span class="ml-auto text-[11px] font-bold text-rose-300 whitespace-nowrap">破談時 気力${loss > 0 ? `-${loss}` : '±0'}</span>
                     </div>
-                    <div data-pipe-hint class="text-xs leading-snug font-bold text-sky-300">👤 ${item.hintText}</div>
+                    <div data-pipe-hint class="space-y-1 text-xs leading-snug font-bold text-sky-300">${item.clues.map(c => `<div class="flex gap-1"><span class="shrink-0">${PIPE_CLUES[c.kind].icon}</span><span${pipeJustActed === item.id && c.kind === item.newClue ? ' class="pipe-skill"' : ''}>${c.text}</span></div>`).join('')}</div>
                     ${open && !item.boostReserved ? chainRow : ''}
                     <div class="pipe-talk px-3 py-2 rounded-xl"><p data-pipe-comment class="text-[13px] leading-snug font-bold text-slate-100">${item.commentText}</p>${item.prevComment ? `<p data-pipe-prev class="mt-1.5 pt-1.5 border-t border-dashed border-slate-600 text-[11px] leading-snug text-slate-400">前の様子：${item.prevComment}</p>` : ''}</div>
                     ${state2 ? `<div data-pipe-wait class="px-2.5 py-2 rounded-xl border border-dashed border-slate-600 text-xs font-bold text-slate-300 text-center">${state2}</div>` : ''}
@@ -11550,7 +11621,7 @@
             const pct = v => `<strong class="font-num text-[15px] font-black text-white">${fmtPct(v)}</strong>`, t = PIPE_TYPES[r.type], last = r.path ? r.path[r.path.length - 1] : 0;
             const what = r.path ? `見込み ${r.path.map(pct).join(' → ')}${r.kind === 'lose' && last >= 0.65 ? '<br>あと一歩だった。' : ''}`
                 : r.sudden ? '' : r.drained ? '信頼が、底をついていた。' : `この強気で怒らせる確率は ${pct(r.anger)} だった。`;
-            return `${what}${what ? '<br>' : ''}👤 ${t.name}だった。<span class="block mt-0.5 text-[11px] text-slate-400">${t.tip}</span>`;
+            return `${what}${what ? '<br>' : ''}👤 ${r.odd ? '見かけによらず、' : ''}${t.name}だった。<span class="block mt-0.5 text-[11px] text-slate-400">${t.tip}</span>`;
         }
         function openPipelineResult(r, act = 'close') {
             const closing = act === 'close', win = r.kind === 'win', cls = win ? 'text-emerald-300' : 'text-rose-300';
