@@ -1433,7 +1433,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.16</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.17</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1569,6 +1569,7 @@
                 <div id="endingScoreParts" class="mt-2.5 grid grid-cols-3 gap-1.5 text-[11px] font-num text-left"></div>
             </div>
             <div id="endingStatsGrid" class="grid grid-cols-2 gap-1.5 sm:gap-2.5 p-3 sm:p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs font-num text-left"></div>
+            <div id="endingSourceBox" class="hidden p-3 sm:p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-left space-y-2.5"></div>
             <div id="endingBookInfo" class="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] sm:text-xs text-slate-200 leading-snug text-left space-y-0.5"></div>
           </div>
           <div class="shrink-0 px-5 sm:px-6 pt-2 pb-5 sm:pb-6 space-y-3">
@@ -1756,7 +1757,7 @@
                         <li><strong>期始めの回復：</strong>新しい期の始めに、上限の一定の割合を回復します（どの期も同じ）。</li>
                         <li><strong>上司の電話チェック（社員のみ）：</strong>月間未達で電話が少なかった月は、上司に怒られることがあります。怒られると気力が減り、翌月は電話をたくさんかけないといけません（昇格すると外れます。気力が足りないときは、実行できるところまで）。体調不良で休んだ月は対象外です。</li>
                         <li><strong>📵 意味のない電話ノルマ</strong>（社員）：上司の指示の月を気力温存電話でこなして、電話の成果が上がらなかったときに起きます。それでもかけ続けると、気力が少し減り、上司の電話チェックはこれからも続きます／電話以外で成果を出したいと伝えると、上司の電話チェックはなくなります。上司が分かってくれれば気力が戻りますが、分かってもらえないと罵詈雑言を浴びせられて気力が大きく減り、しばらくはパワハラ・モラハラが起きやすくなります。</li>
-                        <li><strong>月間未達：</strong>未達の月は気力が減ります。主任・係長・サブは役職が上がるほど大きく減り、どの役職も未達が続くほどさらに減ります。<strong>未達・0円だったときに月末さらに減る分</strong>は、気力バーの斜線で確認できます。</li>
+                        <li><strong>月間未達：</strong>未達の月は気力が減ります。社員がいちばん大きく減り、役職が上がるほど風当たりは弱くなります。どの役職も、未達が続くほどさらに減ります。<strong>未達・0円だったときに月末さらに減る分</strong>は、気力バーの斜線で確認できます。</li>
                         <li><strong>0円・赤字の月：</strong>気力がさらに減ります（赤字が大きいほど大きく）。そのあと、たまに奮起して気力が大きく戻ることがあります（覚醒中は奮起しやすい）。</li>
                         <li><strong>気を引き締める：</strong>ほかの回復を足しても、翌月の気力がかなり少ないままのときは、ときどき気を引き締めて、気力が少し戻ります。</li>
                         <li><strong>赤字案件：</strong>赤字が出た月は、赤字額に応じて気力が減ります。</li>
@@ -1795,7 +1796,7 @@
                     </summary>
                     <div class="px-3 pb-3">
                     <ul class="list-disc list-inside space-y-1">
-                        <li><strong>反響DM：</strong>役職が上がるほど、DMの反響が来やすくなります（課長はDMなし）。反響があるとときどき成約し、金額は百万円前後が多いですが、とても大きな成約になることもあります。ときどき赤字物件も混ざります。</li>
+                        <li><strong>反響DM：</strong>役職が上がるほど、DMの反響が来やすくなります（課長はDMなし）。反響があるとときどき成約します。件数は少ないですが、1件の金額は電話より大きめで、とても大きな成約になることもあります。ときどき赤字物件も混ざります。</li>
                         <li><strong>一括査定：</strong>売却の一括査定の依頼が、社員・主任のころは毎月のように、係長はときどき、サブはたまに届きます（課長はなし）。その場で決まることはめったになく、たまに見込案件になります。決まれば小さめの紹介ルートと同じくらいの金額です。ときどき赤字物件も混ざります。</li>
                         <li><strong>役職による紹介ルート獲得：</strong>主任以上は、役職が上がるほど、飛込紹介や前任からの引継ぎなどで紹介ルートを自然に得やすくなります。</li>
                         <li><strong>紹介ルートから案件が出る：</strong>保有した翌月から、毎月ときどき案件が出ます。<strong>ランクが高いほど出やすく</strong>、コンディション（絶好調・スランプ・覚醒など）でも変わります。1件決まると、続けてもう1件決まることもあります（連続成約）。</li>
@@ -1915,13 +1916,15 @@
                         <li><strong>⛳ 部長とのゴルフ</strong>（サブ）：行くと、気力は減るが、部長に気に入られれば次の課長面談で信頼度が上がる／断ると、気力が戻るが、部長の印象が下がって信頼度が下がることも（どちらも次の面談で使い切り）。</li>
                         <li><strong>👔 課長になる気はあるのか？</strong>（係長・サブ。方針「課長を目指す」をまだ選んでいないとき）：目指すと答えると、気力は減るが、「課長を目指す」を一度も選んでいなくても、課長面談の信頼度が下がらなくなる／目指さないと答えると、気力が少し戻る。ほかの出来事より起きやすい。</li>
                         <li><strong>📝 部下の退職届</strong>（課長）：引き止めると、気力は大きく減るが、残ってくれればしばらく「課が未達だった」が起きにくくなる（引き止めきれないと逆に起きやすくなる）／送り出すと、気力は少し戻るが、しばらく「課が未達だった」が起きやすくなる。</li>
+                        <li><strong>👏 朝礼で褒められる</strong>（反響DMが決め手で月間目標を達成した次の月）：「電話、頑張りました」と答えると、気力が戻るが、社員は翌月、電話をたくさんかけることになる／「たまたまです」と答えると、気力が少し戻る。</li>
+                        <li><strong>📊 課長の代わりに会議へ</strong>（サブ）：どちらを選んでも、気力や数字は変わらない。</li>
                         <li><strong>停滞期のイベント：</strong>「社員のまま2年（昇格してもすぐ戻った場合も含めて、直近2年のほとんどが社員）」「腐りかけが半年」「月間未達が半年」のどれかにあてはまるときだけ起きる出来事です（ほかの出来事より起きやすい）。停滞が続いているのに停滞期の出来事がしばらく起きないときは、数ヶ月のうちに必ずどれか1つが起きます（いつ起きるかは毎回変わります）。</li>
                         <li><strong>🏃 後輩に追い抜かれる</strong>（停滞期・社員）：素直に祝うと、気力が少し戻り、後輩からお客様を任されることも／悔しさをバネにすると、今月の電話はつながりやすくなるが、気力が減る。</li>
                         <li><strong>🏢 異動の打診</strong>（停滞期・社員・主任）：異動を受けると、営業を離れてゲーム終了（専用のエンディング）／営業に残ると、気力が戻り、まれに腐りかけから抜け出せる。</li>
                         <li><strong>👋 同期の退職</strong>（停滞期）：送別会で語り明かすと、気力が戻り、同期の転職先から紹介ルートが生まれることも／行かずに仕事をすると、今月の電話はつながりやすくなるが、気力が少し減る。</li>
                         <li><strong>🍵 先輩からの助言</strong>（未達や腐りかけが長いとき。係長・サブは昔の上司、課長は先輩課長から）：悩みを打ち明けると、気力が戻り、まれに腐りかけから抜け出せる／強がると、気力が減ることもあるが、今月の当たりが少し上がる。</li>
                         <li><strong>📞 実家からの電話</strong>（停滞期）：笑って切ると、気力が戻ることも減ることもある／地元の話を聞くと、気力が戻るが、今月の当たりが少し下がる。</li>
-                        <li><strong>🧓 定年間近の先輩の昔話</strong>（社員のまま2年・未達が長いとき）：最後まで聞くと、今月の電話は少し手薄になるが、気力が少し戻り、大先輩からお客様を紹介されることも／切り上げると、少し後悔することもあるが、今月の電話がつながりやすくなる。</li>
+                        <li><strong>🧓 社歴が一番長い先輩の昔話</strong>（社員のまま2年・未達が長いとき）：最後まで聞くと、今月の電話は少し手薄になるが、気力が少し戻り、大先輩からお客様を紹介されることも／切り上げると、少し後悔することもあるが、今月の電話がつながりやすくなる。</li>
                         <li><strong>📨 初めてのお客様からの手紙</strong>（腐りかけがしばらく続いたとき）：読み返すと、今月の成約額は少し下がるが、気力が少し戻り、まれに腐りかけから抜け出せる／しまっておくと、気力が少し減るが、今月の電話がつながりやすくなる。</li>
                         <li><strong>🆕 新しい上司の着任</strong>（停滞期・期の始めだけ）：ゼロからやり直すと、3ヶ月だけ当たりが少し上がり、腐りかけから抜け出せることもあるが、緊張で気力が少し減る／様子を見ると、気力が少し戻る。</li>
                         <li><strong>🤝 中途入社の先輩とコンビを組む</strong>（停滞期・社員）：一緒に回ると、3ヶ月、紹介ルートが見つかりやすくなり、紹介の当たりも上がる／自分のやり方を貫くと、今月の電話がつながりやすくなる。</li>
@@ -2113,8 +2116,8 @@
         const MAX_DAILY_DOOR = 5;
 
         // 営業アクション確率パラメータ
-        const P_TEL = 0.00008;                 // 電話1コールあたり通常の当たり 0.008%（基本の値）
-        const P_TEL_SMALL = 0.00012;           // 電話1コールあたり小型の当たり 0.012%（主に100万円前後までの小さい成約、基本の値）
+        const P_TEL = 0.000064;                // 電話1コールあたり通常の当たり 0.0064%（基本の値。以前の0.008%の0.8倍）
+        const P_TEL_SMALL = 0.000108;          // 電話1コールあたり小型の当たり 0.0108%（主に100万円前後までの小さい成約、基本の値。以前の0.012%の0.9倍）
         const PHONE_HIT_DECAY = 0.60;          // 基本・気力温存電話：同じ月に当たるたびに、その枠（通常／小型）の次の当たり確率を40%下げる（高額案件狙い・地方成約重視は PHONE_STANCES の hitDecay）
         const P_TEL_DEFICIT = 0.01;            // 電話・DMの通常の当たりのうち赤字案件 1%
         const P_TEL_TO_ROUTE = 0.0445;         // 電話成約からの紹介ルート派生率 4.45%
@@ -2136,6 +2139,7 @@
         const P_DOOR_ROUTE = 0.045;            // 休日飛込1件あたり新規ルート獲得率 4.5%（ハイリスク・ハイリターン：重いが、見つかりやすく、良いルートが多い）
         const DM_HIT_PROB = 0.40;              // 反響DM 1件あたりの成約率 40%
         const DM_CHAIN_DECAY = 0.60;           // 反響DMの2件目以降が届く確率は、前の確率×60%
+        const DM_AMOUNT_MULT = 2.2;            // 反響DMの黒字の成約額は ×2.2（件数は少ないが1件が大きい。赤字はそのまま）
         const IKKATSU_HIT_PROB = 0.03;         // 一括査定 1件あたりの成約率 3%
         const IKKATSU_CHAIN_STEP = 0.10;       // 一括査定は1件届くたびに、次が届く確率が -10%（届かなくなるまで続ける）
 
@@ -2151,7 +2155,7 @@
             { maxAmount: Infinity, probs: { A: 0.15 }, otherProb: 0.06 }          // 401万円以上
         ];
         const ROUTE_CHAIN_MAX_DEALS = 50;
-        const ROUTE_AMOUNT_MULT = 0.8;          // 紹介ルート（別箱）のプラスの成約額は ×0.8（赤字はそのまま）
+        const ROUTE_AMOUNT_MULT = 0.7;          // 紹介ルート（別箱）のプラスの成約額は ×0.7（赤字はそのまま。一括査定の金額にも掛かる）
         const ROUTE_GAIN_PROB_MULT = 0.9;       // 新しい紹介ルート（別箱）が手に入る確率は ×0.9（紹介営業・休日飛込・役職・親密度あふれ）
         const ROUTE_GRADE_AMOUNT_MULT = { D: 1.1, E: 1.1 };   // ランク別の上乗せ（D・Eは ×1.1。合わせて ×0.88）
         function getRouteAmountMult(grade, style = 'balanced') {
@@ -2243,7 +2247,7 @@
             // 電話の通常の当たり：山98万円。高額帯（400万円以上）の確率を元の1/2にしてある（tail：300〜400万円でなめらかに×0.4534まで下げ、400万円以上は一律×0.4534）
             // 基本（基礎気力90以下）で中央値約140万円・平均約200万円（赤字込み）
             phoneNormal: { mode: 98 , sL: 0.5052, sR: 0.9195, b: 2.0   , w: 0.7922, a: 3.1987, cap: 32000, tail: { from: 300, to: 400, k: 0.4534 } },
-            // 反響DM：山68万円。中央値約120万円・平均約350万円（赤字込み）になるよう合わせた値
+            // 反響DM：山68万円。中央値約120万円・平均約350万円（赤字込み）になるよう合わせた値（反響DMの成約では、これに DM_AMOUNT_MULT を掛ける）
             dm:          { mode: 68 , sL: 0.703 , sR: 0.899 , b: 2.0   , w: 0.9   , a: 1.9934, cap: 32000 }
         };
 
@@ -2370,7 +2374,7 @@
                 termTarget: 1020,
                 promoTarget: 1500,
                 canDemote: false,
-                missPenalty: 0,
+                missPenalty: 3,      // 未達の月の気力減り（基本の分）：役職が上がるほど風当たりが弱くなる
                 achieveRegenPct: 20,   // 月間目標達成：上限（基礎気力）の20%回復（全役職共通）
                 badEventProb: 0.20,    // 悪いイベントの発生確率（役職が上がるほど下がる）
                 intimacyBonus: 0,
@@ -2385,7 +2389,7 @@
                 termTarget: 1800,
                 promoTarget: 2400,
                 canDemote: true,
-                missPenalty: 1,
+                missPenalty: 2,
                 achieveRegenPct: 20,
                 badEventProb: 0.14,
                 intimacyBonus: 4,
@@ -2400,7 +2404,7 @@
                 termTarget: 2400,
                 promoTarget: 2400,
                 canDemote: true,
-                missPenalty: 3,
+                missPenalty: 1,
                 achieveRegenPct: 20,
                 badEventProb: 0.10,
                 intimacyBonus: 7,
@@ -2415,7 +2419,7 @@
                 termTarget: 2700,
                 promoTarget: 3000,
                 canDemote: true,
-                missPenalty: 5,
+                missPenalty: 1,
                 achieveRegenPct: 20,
                 badEventProb: 0.08,
                 intimacyBonus: 10,
@@ -2781,11 +2785,11 @@
                 '🤬 部長に「{rank}のくせに、お前のミスは新人以下だ」と、部下の前で怒鳴られた…',
                 '🤬 「部下の未達は、お前の未達だ。足りない分は、自腹か身内で埋めろ」と迫られた…',
                 '🤬 部下の目の前で、上司に「お前がいるから課が回らないんだ」と怒鳴りつけられた…',
-                '🤬 徹夜で作った会議資料を突き返され、目の前で床に放り投げられた…',
+                '🤬 徹夜で作った報告資料を突き返され、目の前で床に放り投げられた…',
                 '🤬 「{rank}をやりたいやつは、ほかにいくらでもいる」と言われた…',
                 '🤬 夜中の0時、部長から「明日の朝までに挽回策を出せ」と電話がかかってきた…',
                 '🤬 部長に詰められているあいだ、机を何度も叩かれた…',
-                '🤬 「その数字で、よく部下に指示が出せるな」と、会議の席で吊し上げられた…'],
+                '🤬 「その数字で、よく部下に指示が出せるな」と、朝礼で吊し上げられた…'],
               textsTop: [
                 '🤬 役員の前で、部長に課の数字を責め立てられた…',
                 '🤬 「課長の代わりなんて、いくらでもいるんだぞ」と部長に言われた…',
@@ -2802,7 +2806,7 @@
                 '😒 「お前のせいで、みんなが迷惑してるんだよ」と言われた…',
                 '😒 定時に帰ろうとしたら、「その数字で、よく帰れるな」と嫌味を言われた…',
                 '😒 あいさつをしても、今日も無視された…',
-                '😒 自分だけ、会議の連絡が回ってこなかった…',
+                '😒 自分だけ、朝礼の時間が変わったことを知らされていなかった…',
                 '😒 「まあ、お前には無理か」と、鼻で笑われた…',
                 '😒 自分が受けた反響のお客様を、先輩が当然のように持っていった…',
                 '😒 電話中、後ろでわざと聞こえるようにため息をつかれた…',
@@ -2815,7 +2819,7 @@
                 '😒 後輩の前で、わざと名前を呼び捨てにされた…',
                 '😒 「あの人が主任じゃ、後輩がかわいそうだ」と、聞こえよがしに言われた…',
                 '😒 「ダメ主任」と、みんなの前で笑いのネタにされた…',
-                '😒 自分だけ、会議の連絡が回ってこなかった…',
+                '😒 自分だけ、課の打ち合わせがあったことを知らされていなかった…',
                 '😒 後輩たちのグループLINEに、自分だけ入れてもらえていなかった…'],
               textsMid: [
                 '😒 「運で{rank}になったくせに、調子に乗るな」と、同期に陰で言われていた…',
@@ -3019,6 +3023,9 @@
                 pendingTermCard: null,     // 方針を選んだら出す期スタートのカード（期スタートと方針を1枚にまとめる）
                 policyCounts: {},          // 方針ごとの選んだ回数（「課長を目指す」は回数ぶん課長面談の信頼度が上がる）
                 phoneQuotaMonth: null,
+                dmPraiseMonth: null,       // 「朝礼で褒められる」が出る月（反響DMが決め手で月間目標を達成した次の月）
+                topTalkStage: 0,           // 数字が上がっている人のひと言を、いくつ聞いたか（0〜3）
+                topTalkMonth: 0,           // 最後に聞いた月
                 phoneQuotaRestore: null,   // 上司の指示で引き上げる前の電話本数 { value, raisedTo, month }。指示が終わったら元に戻す     // 上司の指示で、電話を1日350本以上かけないといけない月（社員・その1ターンだけ）
                 takkenPassed: false,       // 宅建に合格したか（合格で基礎気力+5。以後は受験イベントが出ない）
                 takkenLastResult: null,    // 前回の宅建：'skip'（見送り）／'fail'（不合格）。案内文を変えるため
@@ -3361,10 +3368,10 @@
         }
 
         /**
-         * 反響DM（1%で赤字、残りはDMの曲線）
+         * 反響DM（1%で赤字、残りはDMの曲線 × DM_AMOUNT_MULT）
          */
         function drawDmDealAmount() {
-            return Math.random() < P_TEL_DEFICIT * getDeficitProbMult() ? drawDeficitAmount() : sampleCdf(DM_DEAL_CDF);
+            return Math.random() < P_TEL_DEFICIT * getDeficitProbMult() ? drawDeficitAmount() : Math.round(sampleCdf(DM_DEAL_CDF) * DM_AMOUNT_MULT);
         }
 
         /**
@@ -4210,6 +4217,25 @@
             }
             return r;
         }
+        // 数字が上がっている人のひと言：社員〜係長のあいだに、時期をあけて3つ聞く。2つ目は、紹介ルートを持っているときだけ
+        const TOP_TALK_FIRST_MONTH = 3;
+        const TOP_TALK_GAP = 3;               // 次のひと言まで、3ヶ月はあける
+        const TOP_TALK_PROB = 0.35;
+        const TOP_TALK_LINES = [
+            '🗣 数字が上がっている先輩に、コツを聞いてみた。「まあ、やっぱり電話じゃない？」',
+            '🗣 あの先輩に、紹介のことも聞いてみた。「紹介は、実力がないとできないよ」——それ以上は、教えてくれなかった',
+            '🗣 あの先輩が、みんなの前で話していた。「今は、電話で成果が上がる時代だから。本数、増やそう」——そういえば、先輩が電話をかけているところを見たことがない'
+        ];
+        function takeTopTalkLine(gotRoute = false) {
+            const stage = state.topTalkStage || 0;
+            if (stage >= TOP_TALK_LINES.length || state.rankIndex > 2) return null;
+            if (stage === 0 ? state.month < TOP_TALK_FIRST_MONTH : state.month - (state.topTalkMonth || 0) < TOP_TALK_GAP) return null;
+            if (stage === 1 && !gotRoute && (state.routes || []).length === 0) return null;
+            if (Math.random() >= TOP_TALK_PROB) return null;
+            state.topTalkStage = stage + 1;
+            state.topTalkMonth = state.month;
+            return TOP_TALK_LINES[stage];
+        }
         // 選択イベントの気力の増減（減る分は覚醒中なら軽くなる。表示は整数）
         const evLoss = (ctx, raw, text, badKey = null) => {
             const loss = floorEnergy(applyEnergyDrainFactor(raw));
@@ -4390,6 +4416,17 @@
             showEndingModal(false, '管理部門へ異動',
                 `${lead}\nもう、月末の数字に胃を痛めることはない。受話器の鳴らない静かな毎日の中で、ふと、あの頃の電話の音を思い出すことがある。`,
                 { icon: '🏢', tone: 'neutral', typeText: 'CAREER CHANGE', endingIds: ['transfer'] });
+        }
+
+        // 朝礼で褒められる：反響DMが決め手の月の次の月に出る（同じイベントは12ヶ月あける）
+        const DM_PRAISE_PHONE_GAIN = 5;       // 「電話、頑張りました」：気力+5（社員は翌月、上司の指示で電話1日350本以上）
+        const DM_PRAISE_HONEST_GAIN = 2;      // 「たまたまです」：気力+2
+        const SUB_MEETING_WEIGHT = 5;         // 課長の代わりに会議へ（サブ）：ほかのイベントの5倍選ばれやすい（サブでいられる期間は短いので）
+        const SUB_MEETING_ALLY_PROB = 0.3;    // 　〃：口に出したとき、気づいている課長が声をかけてくる確率
+        // 来月、「朝礼で褒められる」を出せるか（12ヶ月あける・最後の月には出さない）
+        function canPraiseDmAt(m) {
+            const seen = (state.choiceEventHistory || {}).dmPraise;
+            return m < getMaxMonths() && !(seen !== undefined && m - seen < CHOICE_EVENT_COOLDOWN);
         }
 
         const CHOICE_EVENTS = {
@@ -5047,13 +5084,13 @@
                 }
             },
             veteranTale: {
-                icon: '🧓', tag: '停滞', title: '定年間近の先輩の昔話',
+                icon: '🧓', tag: '停滞', title: '社歴が一番長い先輩の昔話',
                 weight: STAGNANT_EVENT_WEIGHT,
                 eligible: () => isLongStaff() || isLongMiss(),
                 text: ce => nthEventText(ce,
-                    '昼休み、定年間近の大先輩に呼び止められた。「俺も若い頃は、まるで売れなくてな。それでも、一軒だけずっと付き合ってくれた大家さんがいたんだ……」',
+                    '昼休み、社歴が一番長い先輩に呼び止められた。「定年まで勤めた人？　聞いたことないな。たぶん、俺が一番長いよ」——そのまま、昔話が始まった。「俺も最初は、まるで売れなくてな。それでも、一軒だけずっと付き合ってくれた大家さんがいたんだ……」',
                     '昼休み、またあの大先輩に呼び止められた。「この前の話の続きなんだがな……あの大家さん、実は今も元気でな」',
-                    '昼休み、大先輩がまた手招きしている。「定年まで、あと少しなんだ。最後に、これだけは話しておきたくてな……」'),
+                    '昼休み、大先輩がまた手招きしている。「俺も、いつまでいるか分からないからな。これだけは話しておきたくてな……」'),
                 choices: {
                     a: { label: '最後まで話を聞く', chip: '🧓 昼休みが削れた（電話の当たり↓）',
                          desc: () => '昼休みはつぶれて電話の時間が少し減るが、大先輩の話にじっくり耳を傾ける。' },
@@ -5376,6 +5413,52 @@
                     }
                 }
             },
+            // 反響DMが決め手で月間目標を達成した次の月だけ（ふだんの抽選には出ない）。数字は褒められるが、褒められる理由は外れている
+            dmPraise: {
+                icon: '👏', tag: '会社', title: ce => ((ce && ce.nth) > 1 ? 'また、朝礼で褒められる' : '朝礼で褒められる'),
+                eligible: () => false,
+                text: ce => nthEventText(ce,
+                    '朝礼で、部長が自分の名前を挙げた。「戦略の組み方がいい。工夫次第で、大きく数字を上げる社員がいる」——拍手が起きた。先月の数字を作ったのは、回してもらった反響DM。それが、たまたま決まっただけだった。「で、どうやったんだ？」',
+                    '朝礼で、また部長に名前を呼ばれた。「考えて動いている人間は、やっぱり違うな」——今回も、決まったのは回ってきた反響DMだった。「みんなに、コツを話してやってくれ」',
+                    '朝礼で名前を呼ばれるのにも、慣れてきた。「この数字は、工夫のたまものだ」——何で決まったのかは、今回も誰も見ていない。「ひと言、頼むよ」'),
+                choices: {
+                    a: { label: '「電話、頑張りました」',
+                         desc: () => '電話で決めたことにしておけば、誰も困らない。悪い気もしない。ただ、それを聞いた上司が張り切るかもしれない。' },
+                    b: { label: '「たまたまです」', desc: () => '本当のことを言う。回ってきた反響が、たまたま決まっただけだ。' }
+                },
+                resolve(c, me, ctx) {
+                    if (c === 'b') { evGain(ctx, DM_PRAISE_HONEST_GAIN, '👏 「その謙虚さも、戦略のうちだな」——何を言っても、戦略になるらしい'); return; }
+                    evGain(ctx, DM_PRAISE_PHONE_GAIN, '👏 「やっぱり、電話だよな！」——部長は満足そうだった。拍手は、悪い気がしなかった');
+                    if (state.rankIndex === 0 && !state.noPhoneQuota) {
+                        state.phoneQuotaMonth = state.month + 1;
+                        ctx.eventNotes.push(lossNote(`📞 「じゃあ来月は、全員で電話強化だ」——来月は、自分も電話を1日${PHONE_QUOTA_MIN_DAILY}本以上かけないといけない`));
+                    } else {
+                        ctx.eventNotes.push(state.rankIndex === 0
+                            ? '📞 「じゃあ来月は、全員で電話強化だ」——自分の本数は、もう誰も数えていなかった'
+                            : '📞 「じゃあ来月は、全員で電話強化だ」——本数を数えられるのは、社員だけだった');
+                    }
+                }
+            },
+            // サブだけ：会議はふだん課長以上しか出られない。気力も数字も変わらない、気づくためだけの出来事
+            subMeeting: {
+                icon: '📊', tag: '会社', title: '課長の代わりに会議へ',
+                weight: SUB_MEETING_WEIGHT,
+                eligible: () => state.rankIndex === 3,
+                text: ce => nthEventText(ce,
+                    '課長が急用で出られず、代わりに会議へ出ることになった。ふだんは課長以上しか入れない部屋だ。配られた資料の隅に、小さな円グラフがあった。会社の利益のうち、電話は3割弱。残りのほとんどは、反響DMと紹介だった。部長が、次のページをめくる。「というわけで、来月は電話を強化します」',
+                    'また、課長の代わりに会議へ出た。円グラフの電話の割合は、前より少し小さくなっていた。部長は今回も、次のページをめくる。「というわけで、来月も電話を強化します」',
+                    '課長の代わりの会議にも、慣れてきた。円グラフは、もう資料に載っていなかった。「来月も、電話を強化します」'),
+                choices: {
+                    a: { label: '「電話、3割もないんですね」と言ってみる', desc: () => '会社がずっと言ってきたことと、資料の数字が合っていない。気づいてしまった。' },
+                    b: { label: '黙って、資料を閉じる', desc: () => '今日は、課長の代わりに座っているだけだ。余計なことは言わない。' }
+                },
+                resolve(c, me, ctx) {
+                    if (c === 'b') { ctx.eventNotes.push('📊 会議の資料は、終わると回収された。「来月は電話を強化します」——課に戻って、そのとおりに伝えた'); return; }
+                    ctx.eventNotes.push(Math.random() < SUB_MEETING_ALLY_PROB
+                        ? '📊 会議のあと、ほかの課の課長が小声で言った。「あのグラフ、俺も前から気になってた」——気づいている人も、少しはいるらしい'
+                        : '📊 会議室が、少し静かになった。「……まあ、電話は基本だから」——それきり、グラフの話をする人はいなかった');
+                }
+            },
             // 上司の指示の月に、気力温存電話で電話して成果がなかったときだけ（ふだんの抽選には出ない）
             quotaProtest: {
                 icon: '📵', tag: '上司', title: '意味のない電話ノルマ',
@@ -5531,7 +5614,7 @@
             '🥶 契約書の束が、今月も机の引き出しで眠っている…',
             '🥶 成績表の自分の欄は、今月も空白のままだった…',
             '🥶 「今月の数字は？」と聞かれ、何も答えられなかった…',
-            '🥶 月末の締め会議、自分の番だけが一瞬で終わった…',
+            '🥶 月末の締めの報告、自分の番だけが一瞬で終わった…',
             '🥶 同期の契約報告に、拍手を送るだけの1ヶ月だった…',
             '🥶 カレンダーの最後の日まで、1件も決まらなかった…',
             '🥶 帰りの電車で、今月の成績表を思い出さないようにした…',
@@ -5656,7 +5739,7 @@
         }
         // 紹介ルートが手に入る・何ヶ月か続く効果がある・先の査定に効く出来事（最後の月には出さない）
         const FUTURE_EFFECT_EVENTS = ['phoneOnly', 'openHouse', 'mentor', 'discount', 'holidayClaim', 'senpai', 'nomikai', 'headhunt', 'buzz',
-            'overtake', 'dokiQuit', 'veteranTale', 'golf', 'kachoWill', 'itabasami', 'resign', 'dog', 'newBoss', 'combo', 'newDept'];
+            'overtake', 'dokiQuit', 'veteranTale', 'dmPraise', 'golf', 'kachoWill', 'itabasami', 'resign', 'dog', 'newBoss', 'combo', 'newDept'];
         for (const k of FUTURE_EFFECT_EVENTS) if (CHOICE_EVENTS[k]) CHOICE_EVENTS[k].future = true;
         // 宅建のターンか：最初の宅建（1〜12ターンのどこか）。見送り・不合格のときは、出たターンから12ターンは出ない（年に1回）
         function isTakkenTurn(m = state.month) {
@@ -5673,6 +5756,8 @@
                 if (state.rankIndex === 0 && !state.noPhoneQuota) return 'quotaProtest';
                 state.quotaProtestPending = false;   // 昇格したなど、もう当てはまらない
             }
+            // 朝礼で褒められる（前の月に、反響DMが決め手で月間目標を達成した）
+            if (state.dmPraiseMonth === m && canPraiseDmAt(m)) return 'dmPraise';
             if (m < 2) return null;
             // 2ヶ月続けて出たら、次の1ヶ月はお休み（宅建は数えない）
             if (state.lastChoiceEventMonth === m - 1 && state.prevChoiceEventMonth === m - 2) return null;
@@ -6117,7 +6202,7 @@
                             if (state.rankIndex >= 2) list.push('部下に「大丈夫ですか」と声をかけられるようになった。それが、いちばんこたえた。');
                             else if (state.rankIndex === 0 && state.everAchievedTarget && state.month >= 12) list.push('同期の名前が、昇格者の一覧に並び始めていた。');
                             list.push('周りが数字を上げていくなか、自分だけが取り残されていく気がした。', '締めの日が近づくたびに、胃が重くなった。',
-                                '休みの日も、頭の片隅で成績表のことばかり考えていた。', '会議で名前を呼ばれるたびに、うつむく癖がついていた。');
+                                '休みの日も、頭の片隅で成績表のことばかり考えていた。', '朝礼で名前を呼ばれるたびに、うつむく癖がついていた。');
                             return `${v.missStreak}ヶ月連続で、月間目標に届かなかった。${pickRetireText(list, v.pick)}`;
                         },
                         // 締めは、未達が続いた長さで変える（短い・中くらい・長い）
@@ -6854,7 +6939,7 @@
             ]);
             if (n <= 5 && rankBand() !== 'junior') return pickVariedText(rankBand() === 'top' ? 'miss3Top' : 'miss3Senior', [
                 `😰 ${n}ヶ月連続の未達…${rankBand() === 'top' ? '部長' : '上司'}の視線が痛い`,
-                `😰 ${n}ヶ月連続の未達…${rankBand() === 'top' ? '課会で、課の目標を口にするのがつらい' : 'チームの会議で、目標の数字を口にするのがつらい'}`,
+                `😰 ${n}ヶ月連続の未達…${rankBand() === 'top' ? '課会で、課の目標を口にするのがつらい' : 'チームの朝礼で、目標の数字を口にするのがつらい'}`,
                 `😰 ${n}ヶ月連続の未達…焦れば焦るほど、空回りする`,
                 `😰 ${n}ヶ月連続の未達…部下の数字に助けられている自分が、情けない`,
                 `😰 ${n}ヶ月連続の未達…「次こそ」と言うのが、だんだん苦しくなってきた`,
@@ -6862,7 +6947,7 @@
             ]);
             if (n <= 5) return pickVariedText('miss3', [
                 `😰 ${n}ヶ月連続の未達…上司の視線が痛い`,
-                `😰 ${n}ヶ月連続の未達…会議で、目を合わせられなかった`,
+                `😰 ${n}ヶ月連続の未達…朝礼で、目を合わせられなかった`,
                 `😰 ${n}ヶ月連続の未達…焦れば焦るほど、空回りする`,
                 `😰 ${n}ヶ月連続の未達…ホワイトボードの自分の欄だけが、今月もさみしい`,
                 `😰 ${n}ヶ月連続の未達…「次こそ」と言うのが、だんだん苦しくなってきた`,
@@ -7815,6 +7900,19 @@
                 state.consecutiveMissMonths = 0;
                 state.achieveStreak += 1;
                 state.bestAchieveStreak = Math.max(state.bestAchieveStreak, state.achieveStreak);
+                // 反響DMが決め手の月：自分のレポートにだけ、本当の理由を残す（次の月の朝礼で褒められる。12ヶ月以内にもう褒められていたら、ここで1行だけ）
+                if (dealSums.dm > 0 && dealSums.dm * 2 >= monthSales) {
+                    if (canPraiseDmAt(state.month + 1)) {
+                        state.dmPraiseMonth = state.month + 1;
+                        eventNotes.push('✉ 今月の数字を作ったのは、回してもらった反響DMだった。たまたま、いいお客様に当たった');
+                    } else {
+                        eventNotes.push(pickVariedText('dmPraiseLine', [
+                            '✉ 決まったのは回ってきた反響DM。部長は「戦略の組み方がいい」と褒めてくれた',
+                            '✉ 反響DMが、たまたま決まった。「工夫すれば、数字は上がるんだよ」と、部長がみんなに話していた',
+                            '✉ 今月も反響DMに助けられた。まわりには「電話、すごいね」と言われた'
+                        ]));
+                    }
+                }
             } else {
                 state.consecutiveMissMonths += 1;
                 state.termMissMonths += 1;
@@ -7825,7 +7923,7 @@
                 }
                 // 上司の電話チェック（社員のみ。体調不良で休んだ月は除く）
                 const planLockAtMonth = getPlanLock();
-                if (state.rankIndex === 0 && !state.noPhoneQuota && !isPhoneQuotaActive() && dailyPhone < PHONE_SCOLD_UNDER_DAILY && !(planLockAtMonth && planLockAtMonth.phone)
+                if (state.rankIndex === 0 && !state.noPhoneQuota && !isPhoneQuotaActive() && state.phoneQuotaMonth !== state.month + 1 && dailyPhone < PHONE_SCOLD_UNDER_DAILY && !(planLockAtMonth && planLockAtMonth.phone)
                     && Math.random() < PHONE_SCOLD_PROB) {
                     state.phoneQuotaMonth = state.month + 1;
                     const sl = floorEnergy(applyEnergyDrainFactor(PHONE_SCOLD_LOSS));
@@ -7859,6 +7957,10 @@
                     }
                 }
             }
+
+            // 数字が上がっている人のひと言（気力も数字も変わらない）
+            const topTalk = takeTopTalkLine(newRoutesThisMonth.length > 0);
+            if (topTalk) eventNotes.push(topTalk);
 
             // 赤字案件：赤字額（月の合計）の1%の気力が減る（端数は切り捨て）
             if (monthDeficitSum < 0) {
@@ -10134,11 +10236,67 @@
             document.getElementById('txtEndingTitle').textContent = title;
             document.getElementById('txtEndingDesc').textContent = desc;
             document.getElementById('endingStatsGrid').innerHTML = buildCareerStatsHtml();
+            renderEndingSourceBox();
             renderEndingScoreBox();
             openModal('modalEnding');
             const endingScroll = document.getElementById('endingScroll');
             endingScroll.scrollTop = 0;
             requestAnimationFrame(() => updateScrollFade(endingScroll));
+        }
+
+        // 数字の出どころ：自分と「数字が上がっている人」の内訳を並べる。社内では、ちゃんと見ないと分からない
+        const SOURCE_CHANNELS = [
+            ['phone', '電話', '#0284c7'], ['dm', '反響DM', '#d97706'], ['referral', '紹介', '#0d9488'], ['other', 'その他', 'rgb(var(--c-slate-500))']
+        ];
+        const TOP_SELLER_SOURCE = { phone: 0, dm: 47, referral: 52, other: 1 };   // 数字が上がっている人の内訳（%）。電話をやめたサブを自動プレイで測った値
+        // 合計がちょうど100になるように、%を整数へ丸める（端数の大きい順に1ずつ足す）
+        function toPercentShares(values) {
+            const total = Object.values(values).reduce((a, v) => a + v, 0);
+            if (total <= 0) return null;
+            const rows = Object.entries(values).map(([k, v]) => ({ k, n: Math.floor(v / total * 100), rest: v / total * 100 % 1 }));
+            let left = 100 - rows.reduce((a, r) => a + r.n, 0);
+            for (const r of [...rows].sort((a, b) => b.rest - a.rest)) { if (left <= 0) break; r.n += 1; left -= 1; }
+            return Object.fromEntries(rows.map(r => [r.k, r.n]));
+        }
+        // 自分の数字の経路別の割合。ゲーム開始の時点ですでにあった数字は、期末の表と同じく電話として数える。記録のない旧セーブは null
+        function getCareerSourceShares() {
+            const hist = state.history || [];
+            if (hist.length === 0 || !hist.every(h => h.sums)) return null;
+            const sumOf = ch => hist.reduce((a, h) => a + (h.sums[ch] || 0), 0);
+            const carriedIn = Math.max(0, state.totalCareerSales - hist.reduce((a, h) => a + (h.sales || 0), 0));
+            return toPercentShares({
+                phone: Math.max(0, sumOf('phone') + carriedIn),
+                dm: Math.max(0, sumOf('dm')),
+                referral: Math.max(0, sumOf('referral')),
+                other: Math.max(0, sumOf('ikkatsu') + sumOf('event'))
+            });
+        }
+        function getSourceClosingLine(mine) {
+            if (state.rankIndex >= 4) return '後輩にコツを聞かれたら、こう答えている。<br>「まあ、やっぱり電話じゃない？」';
+            if (state.totalPhoneCalls === 0) return '電話は、かけてこなかった。<br>……それでも、自分には電話しかない気がしてくる。';
+            if (mine.phone >= 40) return '……でも、自分には電話しかない。';
+            return '紹介も反響も、自分の力だとは思えなかった。<br>……でも、自分には電話しかない。';
+        }
+        function renderEndingSourceBox() {
+            const box = document.getElementById('endingSourceBox');
+            const mine = getCareerSourceShares();
+            box.classList.toggle('hidden', !mine);
+            if (!mine) { box.innerHTML = ''; return; }
+            const row = (name, sub, shares) => {
+                const shown = SOURCE_CHANNELS.filter(([k]) => shares[k] > 0);
+                const label = SOURCE_CHANNELS.map(([k, l]) => `${l}${shares[k]}%`).join('、');
+                return `<div class="space-y-1">
+                    <div class="font-black text-white">${name}${sub ? `<span class="block text-[11px] font-bold text-slate-400">${sub}</span>` : ''}</div>
+                    <div role="img" aria-label="${name}：${label}" class="flex" style="gap:2px;height:14px">${shown.map(([k, l, color], i) =>
+                        `<span title="${l} ${shares[k]}%" style="flex:${shares[k]} 0 0;min-width:2px;background:${color};${i === shown.length - 1 ? 'border-radius:0 4px 4px 0' : ''}"></span>`).join('')}</div>
+                    <div class="flex flex-wrap text-[11px] font-num text-slate-300" style="column-gap:10px;row-gap:2px">${SOURCE_CHANNELS.map(([k, l, color]) =>
+                        `<span class="whitespace-nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;background:${color}"></span>${l} <strong class="text-white">${shares[k]}%</strong></span>`).join('')}</div>
+                </div>`;
+            };
+            box.innerHTML = `<div class="font-extrabold text-slate-400">数字の出どころ</div>
+                ${row('自分', '', mine)}
+                ${row('数字が上がっている人', (state.topTalkStage || 0) >= 1 ? '「まあ、やっぱり電話じゃない？」と言っていた人' : '', TOP_SELLER_SOURCE)}
+                <p class="pt-1 text-sm font-black text-white text-center leading-relaxed">${getSourceClosingLine(mine)}</p>`;
         }
 
         // ゲームの終わりのスコア（記録したときだけ）をエンディング画面に出す
@@ -12038,7 +12196,7 @@
         const getIntroParagraphs = () => [
             // 「｜」は折り返してよい位置（言葉の途中では改行しない）
             [{ text: 'あなたは｜不動産の営業部に｜配属されて｜早3ヶ月、' }, { text: '何とか電話で｜初級社員から｜社員に昇格しました。' }],
-            [{ text: '会社の名簿を使って｜電話一本で｜成り上がることも｜できるし、' }, { text: '一方で｜安定して数字を上げている｜人たちはみんな｜紹介だとも聞きました。' }],
+            [{ text: '「会社の名簿を使って、｜電話一本で成り上がれ」' }, { text: '上司も先輩も、｜口をそろえて｜そう言います。' }],
             [{ text: `${getGoalYears()}年以内に｜「課長」昇格を｜目指してください。`, cls: 'intro-goal' }, { text: '※月末に気力が｜マイナスになると、｜退職してしまう｜ことがあります。', cls: 'intro-note' }]
         ];
         const INTRO_START_DELAY_MS = 600;   // 黒い画面になってから1行目が出始めるまで
@@ -12935,7 +13093,7 @@
                 pc: ['#planPhone'], mobile: ['#btnOpenPlanSheet'],
                 body: pc => `
                     <p>本数は<strong class="text-white">${pc ? '「今月の営業プラン設定」' : '「作戦設定」'}</strong>で決めます（プリセットでもOK）。</p>
-                    <p><strong class="text-sky-300">電話営業は、その月の数字に直結する主力</strong>です。</p>
+                    <p>上司はこう言います。<br><strong class="text-sky-300">「うちの主力は電話だ。まずは本数だよ」</strong></p>
                     <p>社員・主任のうちは、なかなか紹介がもらえません。<br><strong class="text-white">まずは電話で数字を作って、昇格</strong>を目指しましょう。</p>`
             },
             {
