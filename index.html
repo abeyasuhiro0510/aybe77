@@ -600,6 +600,13 @@
         }
         /* 気力ゲージの目盛り（上限の1/6ごと）。線はゲージの太さの約1/3の長さで下側に出す。
            ゲージの色が付いた所でも空の所でも見えるよう、暗い線と明るい線を並べる */
+        /* 月次レポートの見出し：右に月間目標と先月順位が並ぶので、幅の狭いスマホではアイコンを消し、さらに狭ければ文字を詰める */
+        @media (max-width: 379px) { #iconLogTitle { display: none; } }
+        @media (max-width: 359px) {
+            #logTitleRow { gap: 6px; }
+            #mTxtMonthlyTarget { font-size: 12px; }
+            #txtLastRankBadge { font-size: 10px; padding-left: 6px; padding-right: 6px; }
+        }
         /* 月次レポート：まとめた紹介成約（タップで内訳） */
         .deal-group > summary { list-style: none; }
         /* 期の方針で選べない電話スタンス（超絶ビッグディール中の地方成約重視） */
@@ -1038,7 +1045,7 @@
         </section>
 
         <!-- スマホ用ヘッダー（lg未満・画面上部に固定）
-             左：第n期と役職・残りnヶ月（大きな丸）とキャリア ／ 右：数字ボード（通期の数字と昇格ライン）、気力ゲージ・MENU。氏名・月間目標は右下の名札カード -->
+             左：第n期と役職・残りnヶ月（大きな丸）とキャリア ／ 右：数字ボード（通期の数字と昇格ライン）、気力ゲージ・MENU。月間目標は月次レポートの見出しの右、氏名は右下の名札カード -->
         <section id="mobileTopBar" class="lg:hidden sticky z-[35] !-mt-3 sm:!-mt-5 -mx-4 sm:-mx-5 px-3 sm:px-5 pt-2 pb-2 bg-slate-950/95 backdrop-blur border-b border-slate-800" style="top: env(safe-area-inset-top, 0px)">
             <div class="relative flex items-stretch">
                 <!-- 左：通期の残り（大きな丸。第n期・残りnヶ月。最終月は赤、査定は黄）と、その下にキャリア -->
@@ -1138,18 +1145,14 @@
         <!-- スマホ：画面下の操作パネル（作戦設定・紹介ルート・1ヶ月営業実行、プリセット、今月のプラン、ログ・補助） -->
         <div id="mDock" class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800 px-3 pt-2" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px)">
             <div class="relative max-w-md mx-auto space-y-1.5">
-                <!-- 右下の名札カード：気質・氏名・コンディション・月間目標（ボタンの上に浮かせる） -->
-                <div id="mNamePlate" class="ui-frame absolute right-0 bottom-full mb-4 max-w-[72%] rounded-2xl bg-slate-900 border-2 border-slate-600 px-2.5 py-1.5 space-y-1">
+                <!-- 右下の名札カード：気質・氏名・コンディション（ボタンの上に浮かせる） -->
+                <div id="mNamePlate" class="ui-frame absolute right-0 bottom-full mb-4 max-w-[72%] rounded-2xl bg-slate-900 border-2 border-slate-600 px-2.5 py-1.5">
                     <div class="min-w-0 flex items-center gap-1.5">
                         <button id="mBtnTemperament" type="button" class="hidden shrink-0 text-xs leading-none relative after:absolute after:-inset-x-1.5 after:-inset-y-2.5 after:content-['']" aria-label="気質"></button>
                         <span id="mBtnPlayerName" class="min-w-0 flex items-center text-[13px] leading-none font-black text-slate-100">
                             <span id="mTxtPlayerName" class="truncate">-</span>
                         </span>
-                    </div>
-                    <div class="flex items-center justify-end gap-1.5 leading-none">
                         <span id="mCondChip" class="hidden"></span>
-                        <span class="ml-auto text-[10px] text-slate-400 font-bold whitespace-nowrap">月間目標</span>
-                        <strong id="mTxtMonthlyTarget" class="font-num text-base text-white font-black whitespace-nowrap">170万円</strong>
                     </div>
                 </div>
                 <!-- プレイ補助オンのとき：今のプランの見立てを1行で（押すと作戦設定が開いて詳しい案内が見られる） -->
@@ -1222,7 +1225,9 @@
                     </div>
                     <div id="logTitleRow" class="flex items-center gap-2 min-w-0">
                         <i id="iconLogTitle" class="ph-bold ph-newspaper text-sky-400 text-lg"></i>
-                        <h2 class="text-sm sm:text-base font-extrabold text-white"><span id="txtLogTitleShort" class="sm:hidden lg:inline">月次レポート</span><span id="txtLogTitleLong" class="hidden sm:inline lg:hidden">月次営業レポート・イベント履歴</span></h2>
+                        <h2 class="shrink-0 whitespace-nowrap text-sm sm:text-base font-extrabold text-white"><span id="txtLogTitleShort" class="sm:hidden lg:inline">月次レポート</span><span id="txtLogTitleLong" class="hidden sm:inline lg:hidden">月次営業レポート・イベント履歴</span></h2>
+                        <!-- スマホ：見出しの右に月間目標（PCは上段に出ている） -->
+                        <span id="mMonthTarget" class="lg:hidden shrink-0 font-num whitespace-nowrap text-[10px] text-slate-400 font-bold">月間目標 <strong id="mTxtMonthlyTarget" class="text-sm text-white font-black">170万円</strong></span>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         <span id="txtLastRankBadge" class="whitespace-nowrap font-num text-xs font-bold px-2.5 py-0.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700">先月順位: ―</span>
@@ -1475,7 +1480,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.31</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.32</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -12313,7 +12318,7 @@
             document.getElementById('mTxtMonthlyTarget').textContent = `${rank.monthlyTarget}万円`;
         }
 
-        // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは名札カードの氏名の下にチップで表示（通常時はスマホでは出さない）
+        // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは名札カードの氏名の右にチップで表示（通常時はスマホでは出さない）
         function renderConditionBadges() {
             const cond = getConditionDisplay();
             const condBadge = document.getElementById('badgeConditionStatus');
