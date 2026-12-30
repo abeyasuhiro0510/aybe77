@@ -379,6 +379,13 @@
             background-image: linear-gradient(rgb(255 255 255 / 0.06), transparent 45%);
             box-shadow: 0 0 0 2px rgb(var(--c-slate-950)), inset 0 1px 0 rgb(255 255 255 / 0.1), 0 4px 14px rgb(0 0 0 / 0.3);
         }
+        /* 右下の名札カード：役職バッジと同じ色を、うっすら敷く（data-rank は役職の番号） */
+        #mNamePlate { --plate: var(--c-sky-500); --plate-tint: 0.14; border-color: rgb(var(--plate) / 0.5);
+            background-image: linear-gradient(rgb(255 255 255 / 0.06), transparent 45%), linear-gradient(rgb(var(--plate) / var(--plate-tint)), rgb(var(--plate) / var(--plate-tint))); }
+        #mNamePlate[data-rank="1"] { --plate: var(--c-emerald-500); }
+        #mNamePlate[data-rank="2"] { --plate: var(--c-amber-500); }
+        #mNamePlate[data-rank="3"] { --plate: var(--c-indigo-500); }
+        #mNamePlate[data-rank="4"] { --plate: var(--c-yellow-500); --plate-tint: 0.22; }
         .ui-chip { box-shadow: 0 2px 0 rgb(var(--c-slate-950) / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.08); }
         .ui-chip:active { transform: translateY(1px); box-shadow: 0 1px 0 rgb(var(--c-slate-950) / 0.85); }
         /* タップ待ち：実行ボタン（「もう辞めたい」（退職の抽選へ）「次へ」）を弾ませて知らせる */
@@ -1480,7 +1487,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.32</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.33</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -12314,6 +12321,7 @@
             const mRank = document.getElementById('mBadgeRank');
             mRank.textContent = rank.name;
             mRank.className = `px-1.5 py-0.5 rounded-md border font-black text-xs ${rank.badgeClass}`;
+            document.getElementById('mNamePlate').dataset.rank = state.rankIndex;   // 名札カードの色
             document.getElementById('mTxtCareer').textContent = formatCareerDate(state.month);
             document.getElementById('mTxtMonthlyTarget').textContent = `${rank.monthlyTarget}万円`;
         }
