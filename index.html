@@ -1371,7 +1371,7 @@
                         <span id="badgeRouteDrainSum" class="rt-only font-num text-xs px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">維持気力: なし</span>
                         <button type="button" data-close-sheet aria-label="閉じる" class="sheet-close ui-chip lg:hidden ml-auto w-8 h-8 rounded-lg border-2 border-slate-600 bg-slate-800 text-slate-200 flex items-center justify-center"><i class="ph-bold ph-x"></i></button>
                     </div>
-                    <!-- プレイ補助オンのとき：持っていても退職しにくい件数の目安 -->
+                    <!-- プレイ補助オンのとき：紹介ルート保有目安（無理なく持てる件数） -->
                     <div class="rt-only"><div id="routeSafeLine" class="hidden"></div></div>
                     <!-- 並び替え（既定はランク順。もう一度押すと逆順。ランク不明はいつも一番下） -->
                     <div class="rt-only grid grid-cols-4 gap-1.5">
@@ -1471,7 +1471,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.29</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.30</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1790,7 +1790,7 @@
                         <li><strong>心の余裕（器）：</strong>回復が上限からあふれた分はためておかれ、たまるごとに基礎気力（上限）が1つ伸びます（月次レポートに「✨ 心の余裕が器を広げた！」と出ます）。期末の回復（通期達成・昇格・期始めの回復）であふれた分も器にたまり、期の最後に基礎気力に変わります（新しい期のスタートに「基礎気力が○上がった」と出ます）。</li>
                         <li><strong>退職の危機：</strong>減る分とその月の出来事で増える分を差し引きして気力がマイナスの月だけ（毎月の回復はこのあとなので、助けになりません）、今月の結果を見たあと（タップで）画面中央に「・・・」が出て、退職するかどうかが決まります。<strong>マイナスが大きいほど、基礎気力が低いほど退職しやすく</strong>なります。<strong>少しのマイナスでも、退職の確率は一定より下がりません</strong>（月ごとに少し変わります）。退職ならそのままゲームオーバー、<strong>踏み止まれば気力0から</strong>少し気力が戻って続行です。ただし<strong>踏み止まるたびに、次からは退職しやすく</strong>なります。降格で気力がマイナスになった時も同じです。<strong>課長は退職しにくく</strong>なります。</li>
                         <li><strong>初心：</strong>ゲームを始めてしばらくの間は、毎月気力が少し回復します。</li>
-                        <li><strong>プレイ補助（メニュー・画面下の「補助」。初期はオン）：</strong>オンにすると、気力バーに黄色の<strong>月末の目安</strong>が出ます。期末（期始めの回復）まで、気力を毎月同じくらいずつ使うときの月末の気力です。営業プランの上と、スマホは画面下に「まだ攻められる／ちょうどいい攻め方／ペース速め／使いすぎ注意／休む月」などのひと言が出ます。紹介ルートには、持っていても<strong>退職しにくい件数の目安</strong>が出ます。査定を100%捌いたときの維持気力から出すので、気力が減ると目安も減ります。目安以内でも、営業で気力を使いすぎると退職することがあります。ゲームの結果には影響しません。</li>
+                        <li><strong>プレイ補助（メニュー・画面下の「補助」。初期はオン）：</strong>オンにすると、気力バーに黄色の<strong>月末の目安</strong>が出ます。期末（期始めの回復）まで、気力を毎月同じくらいずつ使うときの月末の気力です。営業プランの上と、スマホは画面下に「まだ攻められる／ちょうどいい攻め方／ペース速め／使いすぎ注意／休む月」などのひと言が出ます。紹介ルートには、無理なく持てる件数の目安（<strong>紹介ルート保有目安</strong>）が出ます。査定を100%捌いたときの維持気力から出すので、気力が減ると目安も減ります。目安以内でも、営業で気力を使いすぎると退職することがあります。ゲームの結果には影響しません。</li>
                         <li><strong>月間目標の達成：</strong>上限（基礎気力）の一定の割合を回復します（どの役職も同じ割合）。</li>
                         <li><strong>期始めの回復：</strong>新しい期の始めに、上限の一定の割合を回復します（どの期も同じ）。</li>
                         <li><strong>上司の電話チェック（社員のみ）：</strong>月間未達で電話が少なかった月は、上司に怒られることがあります。怒られると気力が減り、翌月は電話をたくさんかけないといけません（昇格すると外れます。気力が足りないときは、実行できるところまで）。体調不良で休んだ月は対象外です。</li>
@@ -11803,7 +11803,7 @@
 
         /**
          * プレイ補助（メニューでオン／オフ。この端末に保存。初期はオン）
-         *   オンのとき：気力バーに「月末の目安」、営業プランの上（スマホは画面下にも）に今月の気力の使い方の案内、紹介ルートに「退職しにくい目安」の件数、
+         *   オンのとき：気力バーに「月末の目安」、営業プランの上（スマホは画面下にも）に今月の気力の使い方の案内、紹介ルートに「紹介ルート保有目安」の件数、
          *   回復が上限に届いてムダになった月はレポートでお知らせ
          */
         const ASSIST_KEY = 'reCareerSim.assist.v1';
@@ -11858,13 +11858,14 @@
             const band = Math.max(4, Math.round(base * 0.05));          // 目安からこのくらいのずれは「ちょうどいい」
             return { floor, band, target, budget: Math.round(budget), monthsLeft, lastMonthOfTerm };
         }
-        // プレイ補助：持っていても退職しにくい紹介ルートの数（査定を100%捌いたときの維持気力が、今月使ってよい気力の半分に収まる件数）
+        // プレイ補助：持っていても退職しにくい紹介ルートの数（査定を100%捌いたときの維持気力が、今月使ってよい気力の半分に収まる件数 − 1）
         //   紹介ルートは次の期にも残るので、期末が近くても「満タンの気力を6ヶ月でならしたとき」より多くは数えない（期末だけ目安が跳ね上がるのを防ぐ）
-        //   自動プレイでの1ヶ月あたりの退職（社員〜サブ・電話350本）：目安以内は約0.1%、1件多いと約2%、4件以上多いと約10%
+        //   自動プレイでの1ヶ月あたりの退職（社員〜サブ・電話350本）：目安以内は約0.04%、1件多いと約1.3%、4件以上多いと約8%
         //   今より増やす分は、平均的な維持の値として数える
         const ASSIST_ROUTE_SHARE = 0.5;
         const ASSIST_ROUTE_AVG_DRAIN = (ROUTE_DRAIN_MIN + ROUTE_DRAIN_MAX) / 2;
         const ASSIST_ROUTE_MAX = 30;
+        const ASSIST_ROUTE_MARGIN = 1;         // 計算で出た件数より、1件少なく出す（余裕をみる）
         function calcSafeRouteCount(guide = calcEnergyGuide()) {
             const held = state.routes.length;
             const heldDrain = state.routes.reduce((sum, r) => sum + r.baseDrain, 0);
@@ -11878,7 +11879,7 @@
             };
             let n = 0;
             while (n < ASSIST_ROUTE_MAX && upkeepOf(n + 1) <= limit) n++;
-            return n;
+            return Math.max(0, n - ASSIST_ROUTE_MARGIN);
         }
         function renderRouteSafeLine(safe) {
             const el = document.getElementById('routeSafeLine');
@@ -11888,7 +11889,7 @@
             const cls = over > 0 ? 'bg-rose-500/10 border-rose-500/40 text-rose-200' : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100';
             const note = safe === 0 && held === 0 ? '気力が戻ってから増やそう' : over > 0 ? `いま${held}件・${over}件多い` : over === 0 ? `いま${held}件・これ以上は注意` : `いま${held}件・あと${-over}件`;
             el.className = `flex flex-wrap items-center justify-between gap-x-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${cls}`;
-            el.innerHTML = `<span class="font-extrabold whitespace-nowrap">${over > 0 ? '⚠️' : '💡'} 退職しにくい目安：<span class="font-num">${safe}件まで</span></span><span class="font-num whitespace-nowrap">${note}</span>`;
+            el.innerHTML = `<span class="font-extrabold whitespace-nowrap">${over > 0 ? '⚠️' : '💡'} 紹介ルート保有目安：<span class="font-num">${safe}件まで</span></span><span class="font-num whitespace-nowrap">${note}</span>`;
         }
         // プレイ補助：今月のプランの見立てを、ひと言（ちょうどいい攻め方・使いすぎ注意など）だけで出す
         //   estRaw：減る分だけを引いた月末の気力、actDrain：営業で減る分
