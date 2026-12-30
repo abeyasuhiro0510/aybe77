@@ -1038,13 +1038,18 @@
         </section>
 
         <!-- スマホ用ヘッダー（lg未満・画面上部に固定）
-             左：第n期・残りnヶ月（大きな丸）とキャリア ／ 右：数字ボード（通期の数字と昇格ライン）、気力ゲージ・MENU。役職・氏名・月間目標は右下の名札カード -->
+             左：第n期と役職・残りnヶ月（大きな丸）とキャリア ／ 右：数字ボード（通期の数字と昇格ライン）、気力ゲージ・MENU。氏名・月間目標は右下の名札カード -->
         <section id="mobileTopBar" class="lg:hidden sticky z-[35] !-mt-3 sm:!-mt-5 -mx-4 sm:-mx-5 px-3 sm:px-5 pt-2 pb-2 bg-slate-950/95 backdrop-blur border-b border-slate-800" style="top: env(safe-area-inset-top, 0px)">
             <div class="relative flex items-stretch">
                 <!-- 左：通期の残り（大きな丸。第n期・残りnヶ月。最終月は赤、査定は黄）と、その下にキャリア -->
                 <div class="relative z-10 shrink-0 w-[112px] max-[359px]:w-[90px] flex items-center justify-center">
                     <div id="mTurnWrap" class="relative rounded-full bg-slate-950">
                         <div id="mTurnBox" class="turn-ring relative w-[112px] h-[112px] max-[359px]:w-[90px] max-[359px]:h-[90px] rounded-full border-4 flex flex-col items-center justify-center leading-none font-num"></div>
+                        <!-- 丸の左上：第n期と、その右に役職（丸の縁に重なるので、バッジの下に不透明の地を敷く） -->
+                        <div id="mTermTag" class="absolute flex items-center gap-1 leading-none whitespace-nowrap" style="top:-4px;left:-4px">
+                            <span id="mTxtTermNo" aria-hidden="true" class="game-text font-num text-[17px] max-[359px]:text-[14px] text-sky-300">第1期</span>
+                            <span class="shrink-0 flex rounded-md bg-slate-950"><span id="mBadgeRank" class="px-1.5 py-0.5 rounded-md border font-black text-xs bg-sky-500/20 border-sky-400/40 text-sky-300">社員</span></span>
+                        </div>
                         <div class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 flex items-center leading-none" title="キャリア">
                             <strong id="mTxtCareer" class="game-text font-num text-sm text-white whitespace-nowrap">0年4ヶ月</strong>
                         </div>
@@ -1133,10 +1138,9 @@
         <!-- スマホ：画面下の操作パネル（作戦設定・紹介ルート・1ヶ月営業実行、プリセット、今月のプラン、ログ・補助） -->
         <div id="mDock" class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800 px-3 pt-2" style="padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px)">
             <div class="relative max-w-md mx-auto space-y-1.5">
-                <!-- 右下の名札カード：役職・気質・氏名・コンディション・月間目標（ボタンの上に浮かせる） -->
+                <!-- 右下の名札カード：気質・氏名・コンディション・月間目標（ボタンの上に浮かせる） -->
                 <div id="mNamePlate" class="ui-frame absolute right-0 bottom-full mb-4 max-w-[72%] rounded-2xl bg-slate-900 border-2 border-slate-600 px-2.5 py-1.5 space-y-1">
-                    <div id="mRankBlock" class="min-w-0 flex items-center gap-1.5">
-                        <span id="mBadgeRank" class="shrink-0 px-1.5 py-0.5 rounded-md border font-black text-xs bg-sky-500/20 border-sky-400/40 text-sky-300">社員</span>
+                    <div class="min-w-0 flex items-center gap-1.5">
                         <button id="mBtnTemperament" type="button" class="hidden shrink-0 text-xs leading-none relative after:absolute after:-inset-x-1.5 after:-inset-y-2.5 after:content-['']" aria-label="気質"></button>
                         <span id="mBtnPlayerName" class="min-w-0 flex items-center text-[13px] leading-none font-black text-slate-100">
                             <span id="mTxtPlayerName" class="truncate">-</span>
@@ -1471,7 +1475,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.30</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.31</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -11113,10 +11117,12 @@
             const m = document.getElementById('mTurnBox');
             m.className = `turn-ring relative w-[112px] h-[112px] max-[359px]:w-[90px] max-[359px]:h-[90px] rounded-full border-4 flex flex-col items-center justify-center leading-none font-num ${boxCls}`;
             const termNo = getTermNumber();
-            const termLabel = `<span class="game-text absolute -top-2 -left-2 text-[17px] max-[359px]:text-[14px] whitespace-nowrap">第${termNo}期</span>`;
+            const termEl = document.getElementById('mTxtTermNo');
+            termEl.textContent = `第${termNo}期`;
+            termEl.className = `game-text font-num text-[17px] max-[359px]:text-[14px] ${boxCls.split(' ').pop()}`;   // 丸と同じ文字色
             m.innerHTML = kind === 'review'
-                ? `${termLabel}<span class="turn-num text-[32px] max-[359px]:text-[26px] font-black mt-2">査定</span>`
-                : `${termLabel}<span class="relative mt-2"><span class="game-text absolute right-full top-0 mr-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">残り</span><span class="turn-num block text-[54px] max-[359px]:text-[42px] leading-[0.9] font-black pr-1">${left}</span><span class="game-text absolute left-full bottom-0 -ml-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">ヶ月</span></span>`;
+                ? `<span class="turn-num text-[32px] max-[359px]:text-[26px] font-black mt-2">査定</span>`
+                : `<span class="relative mt-2"><span class="game-text absolute right-full top-0 mr-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">残り</span><span class="turn-num block text-[54px] max-[359px]:text-[42px] leading-[0.9] font-black pr-1">${left}</span><span class="game-text absolute left-full bottom-0 -ml-0.5 text-[13px] max-[359px]:text-[11px] whitespace-nowrap">ヶ月</span></span>`;
             m.setAttribute('aria-label', kind === 'review' ? `第${termNo}期の査定` : `第${termNo}期・残り${left}ヶ月`);
         }
 
@@ -12302,12 +12308,12 @@
 
             const mRank = document.getElementById('mBadgeRank');
             mRank.textContent = rank.name;
-            mRank.className = `shrink-0 px-1.5 py-0.5 rounded-md border font-black text-xs ${rank.badgeClass}`;
+            mRank.className = `px-1.5 py-0.5 rounded-md border font-black text-xs ${rank.badgeClass}`;
             document.getElementById('mTxtCareer').textContent = formatCareerDate(state.month);
             document.getElementById('mTxtMonthlyTarget').textContent = `${rank.monthlyTarget}万円`;
         }
 
-        // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは役職の下の空きにチップで表示（通常時はスマホでは出さない）
+        // 発動中のモード：PCは上段の氏名の右にバッジ（通常時は出さない）、スマホは名札カードの氏名の下にチップで表示（通常時はスマホでは出さない）
         function renderConditionBadges() {
             const cond = getConditionDisplay();
             const condBadge = document.getElementById('badgeConditionStatus');
