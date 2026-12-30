@@ -1471,7 +1471,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.28</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.29</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -2180,7 +2180,7 @@
         const P_DOOR_ROUTE = 0.045;            // 休日飛込1件あたり新規ルート獲得率 4.5%（ハイリスク・ハイリターン：重いが、見つかりやすく、良いルートが多い）
         const DM_HIT_PROB = 0.40;              // 反響DM 1件あたりの成約率 40%
         const DM_CHAIN_DECAY = 0.60;           // 反響DMの2件目以降が届く確率は、前の確率×60%
-        const DM_AMOUNT_MULT = 2.2;            // 反響DMの黒字の成約額は ×2.2（件数は少ないが1件が大きい。赤字はそのまま）
+        const DM_AMOUNT_MULT = 1.5;            // 反響DMの黒字の成約額は ×1.5（件数は少ないが1件が大きい。赤字はそのまま）
         const IKKATSU_HIT_PROB = 0.03;         // 一括査定 1件あたりの成約率 3%
         const IKKATSU_CHAIN_STEP = 0.10;       // 一括査定は1件届くたびに、次が届く確率が -10%（届かなくなるまで続ける）
 
