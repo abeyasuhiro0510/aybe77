@@ -945,7 +945,7 @@
                     <button id="btnToggleTheme" type="button" title="表示を切り替え（自動・ライト・ダーク・サンライズ）" class="w-full px-3 py-2.5 rounded-lg hover:bg-slate-800 text-left text-sm font-bold text-slate-200 flex items-center gap-2">
                         <i id="iconTheme" class="ph-bold ph-circle-half text-sky-400"></i><span id="txtTheme">表示：自動</span>
                     </button>
-                    <button id="btnToggleAssist" type="button" aria-pressed="false" title="プレイ補助：気力の月末の目安と案内を表示" class="w-full px-3 py-2.5 rounded-lg hover:bg-slate-800 text-left text-sm font-bold text-slate-200 flex items-center gap-2">
+                    <button id="btnToggleAssist" type="button" aria-pressed="false" title="プレイ補助：気力の月末の目安・案内と、紹介ルートの目安を表示" class="w-full px-3 py-2.5 rounded-lg hover:bg-slate-800 text-left text-sm font-bold text-slate-200 flex items-center gap-2">
                         <i id="iconAssist" class="ph-bold ph-lightbulb text-slate-500"></i><span id="txtAssist">補助 OFF</span>
                     </button>
                     <button id="btnOpenTutorialTop" type="button" class="w-full px-3 py-2.5 rounded-lg hover:bg-slate-800 text-left text-sm font-bold text-slate-200 flex items-center gap-2">
@@ -1371,6 +1371,8 @@
                         <span id="badgeRouteDrainSum" class="rt-only font-num text-xs px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">維持気力: なし</span>
                         <button type="button" data-close-sheet aria-label="閉じる" class="sheet-close ui-chip lg:hidden ml-auto w-8 h-8 rounded-lg border-2 border-slate-600 bg-slate-800 text-slate-200 flex items-center justify-center"><i class="ph-bold ph-x"></i></button>
                     </div>
+                    <!-- プレイ補助オンのとき：持っていても退職しにくい件数の目安 -->
+                    <div class="rt-only"><div id="routeSafeLine" class="hidden"></div></div>
                     <!-- 並び替え（既定はランク順。もう一度押すと逆順。ランク不明はいつも一番下） -->
                     <div class="rt-only grid grid-cols-4 gap-1.5">
                         <button type="button" data-route-sort="rank" title="もう一度押すと逆順" class="route-sort-btn py-1 rounded-md border text-xs font-bold whitespace-nowrap transition">ランク順<span class="route-sort-dir ml-0.5"></span></button>
@@ -1469,7 +1471,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.27</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.28</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -1788,7 +1790,7 @@
                         <li><strong>心の余裕（器）：</strong>回復が上限からあふれた分はためておかれ、たまるごとに基礎気力（上限）が1つ伸びます（月次レポートに「✨ 心の余裕が器を広げた！」と出ます）。期末の回復（通期達成・昇格・期始めの回復）であふれた分も器にたまり、期の最後に基礎気力に変わります（新しい期のスタートに「基礎気力が○上がった」と出ます）。</li>
                         <li><strong>退職の危機：</strong>減る分とその月の出来事で増える分を差し引きして気力がマイナスの月だけ（毎月の回復はこのあとなので、助けになりません）、今月の結果を見たあと（タップで）画面中央に「・・・」が出て、退職するかどうかが決まります。<strong>マイナスが大きいほど、基礎気力が低いほど退職しやすく</strong>なります。<strong>少しのマイナスでも、退職の確率は一定より下がりません</strong>（月ごとに少し変わります）。退職ならそのままゲームオーバー、<strong>踏み止まれば気力0から</strong>少し気力が戻って続行です。ただし<strong>踏み止まるたびに、次からは退職しやすく</strong>なります。降格で気力がマイナスになった時も同じです。<strong>課長は退職しにくく</strong>なります。</li>
                         <li><strong>初心：</strong>ゲームを始めてしばらくの間は、毎月気力が少し回復します。</li>
-                        <li><strong>プレイ補助（メニュー・画面下の「補助」。初期はオン）：</strong>オンにすると、気力バーに黄色の<strong>月末の目安</strong>が出ます。期末（期始めの回復）まで、気力を毎月同じくらいずつ使うときの月末の気力です。営業プランの上と、スマホは画面下に「まだ攻められる／ちょうどいい攻め方／ペース速め／使いすぎ注意／休む月」などのひと言が出ます。ゲームの結果には影響しません。</li>
+                        <li><strong>プレイ補助（メニュー・画面下の「補助」。初期はオン）：</strong>オンにすると、気力バーに黄色の<strong>月末の目安</strong>が出ます。期末（期始めの回復）まで、気力を毎月同じくらいずつ使うときの月末の気力です。営業プランの上と、スマホは画面下に「まだ攻められる／ちょうどいい攻め方／ペース速め／使いすぎ注意／休む月」などのひと言が出ます。紹介ルートには、持っていても<strong>退職しにくい件数の目安</strong>が出ます。査定を100%捌いたときの維持気力から出すので、気力が減ると目安も減ります。目安以内でも、営業で気力を使いすぎると退職することがあります。ゲームの結果には影響しません。</li>
                         <li><strong>月間目標の達成：</strong>上限（基礎気力）の一定の割合を回復します（どの役職も同じ割合）。</li>
                         <li><strong>期始めの回復：</strong>新しい期の始めに、上限の一定の割合を回復します（どの期も同じ）。</li>
                         <li><strong>上司の電話チェック（社員のみ）：</strong>月間未達で電話が少なかった月は、上司に怒られることがあります。怒られると気力が減り、翌月は電話をたくさんかけないといけません（昇格すると外れます。気力が足りないときは、実行できるところまで）。体調不良で休んだ月は対象外です。</li>
@@ -4285,7 +4287,7 @@
         const TOP_TALK_PROB = 0.35;
         const TOP_TALK_LINES = [
             '🗣 数字が上がっている先輩に、コツを聞いてみた。「まあ、やっぱり電話じゃない？」',
-            '🗣 あの先輩に、紹介のことも聞いてみた。「紹介は、実力がないとできないよ」——それ以上は、教えてくれなかった',
+            '🗣 あの先輩に、紹介のことも聞いてみた。「紹介は、査定感がないならやるな」——それ以上は、教えてくれなかった',
             '🗣 あの先輩が、みんなの前で話していた。「今は、電話で成果が上がる時代だから。本数、増やそう」——そういえば、先輩が電話をかけているところを見たことがない'
         ];
         function takeTopTalkLine(gotRoute = false) {
@@ -11801,7 +11803,7 @@
 
         /**
          * プレイ補助（メニューでオン／オフ。この端末に保存。初期はオン）
-         *   オンのとき：気力バーに「月末の目安」、営業プランの上（スマホは画面下にも）に今月の気力の使い方の案内、
+         *   オンのとき：気力バーに「月末の目安」、営業プランの上（スマホは画面下にも）に今月の気力の使い方の案内、紹介ルートに「退職しにくい目安」の件数、
          *   回復が上限に届いてムダになった月はレポートでお知らせ
          */
         const ASSIST_KEY = 'reCareerSim.assist.v1';
@@ -11829,7 +11831,7 @@
             storageSet(ASSIST_KEY, assistEnabled ? 'on' : 'off');
             updateAssistButtons();
             updateAllUI();
-            showToast(assistEnabled ? '💡 プレイ補助をオンにしました（気力の月末の目安と案内を表示）' : 'プレイ補助をオフにしました', assistEnabled ? 'amber' : 'slate');
+            showToast(assistEnabled ? '💡 プレイ補助をオンにしました（気力と紹介ルートの目安を表示）' : 'プレイ補助をオフにしました', assistEnabled ? 'amber' : 'slate');
         }
         // 今月の目安：月末の気力（回復前）をどこまで使うとよいか
         //   安全ライン ＝ 基礎気力の15%（未達・0円・悪い出来事で減るぶんの方が大きければそちら）
@@ -11856,6 +11858,38 @@
             const band = Math.max(4, Math.round(base * 0.05));          // 目安からこのくらいのずれは「ちょうどいい」
             return { floor, band, target, budget: Math.round(budget), monthsLeft, lastMonthOfTerm };
         }
+        // プレイ補助：持っていても退職しにくい紹介ルートの数（査定を100%捌いたときの維持気力が、今月使ってよい気力の半分に収まる件数）
+        //   紹介ルートは次の期にも残るので、期末が近くても「満タンの気力を6ヶ月でならしたとき」より多くは数えない（期末だけ目安が跳ね上がるのを防ぐ）
+        //   自動プレイでの1ヶ月あたりの退職（社員〜サブ・電話350本）：目安以内は約0.1%、1件多いと約2%、4件以上多いと約10%
+        //   今より増やす分は、平均的な維持の値として数える
+        const ASSIST_ROUTE_SHARE = 0.5;
+        const ASSIST_ROUTE_AVG_DRAIN = (ROUTE_DRAIN_MIN + ROUTE_DRAIN_MAX) / 2;
+        const ASSIST_ROUTE_MAX = 30;
+        function calcSafeRouteCount(guide = calcEnergyGuide()) {
+            const held = state.routes.length;
+            const heldDrain = state.routes.reduce((sum, r) => sum + r.baseDrain, 0);
+            const regen = calcNaturalRegen() + (state.rankIndex === 4 ? KACHO_TURN_GAIN : 0);
+            const fullTermBudget = (state.baseEnergy - guide.floor + regen * 5) / 6;
+            const limit = Math.min(guide.budget, fullTermBudget) * ASSIST_ROUTE_SHARE;
+            const rankMult = RANKS[state.rankIndex].upkeepMult ?? 1;
+            const upkeepOf = n => {
+                const drain = n <= held ? heldDrain / held * n : heldDrain + (n - held) * ASSIST_ROUTE_AVG_DRAIN;
+                return applyEnergyDrainFactor(drain * getRouteUpkeepMultiplier(n) * ENERGY_COST_SCALE * rankMult);
+            };
+            let n = 0;
+            while (n < ASSIST_ROUTE_MAX && upkeepOf(n + 1) <= limit) n++;
+            return n;
+        }
+        function renderRouteSafeLine(safe) {
+            const el = document.getElementById('routeSafeLine');
+            if (safe == null) { el.className = 'hidden'; el.innerHTML = ''; return; }
+            const held = state.routes.length;
+            const over = held - safe;
+            const cls = over > 0 ? 'bg-rose-500/10 border-rose-500/40 text-rose-200' : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100';
+            const note = safe === 0 && held === 0 ? '気力が戻ってから増やそう' : over > 0 ? `いま${held}件・${over}件多い` : over === 0 ? `いま${held}件・これ以上は注意` : `いま${held}件・あと${-over}件`;
+            el.className = `flex flex-wrap items-center justify-between gap-x-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${cls}`;
+            el.innerHTML = `<span class="font-extrabold whitespace-nowrap">${over > 0 ? '⚠️' : '💡'} 退職しにくい目安：<span class="font-num">${safe}件まで</span></span><span class="font-num whitespace-nowrap">${note}</span>`;
+        }
         // プレイ補助：今月のプランの見立てを、ひと言（ちょうどいい攻め方・使いすぎ注意など）だけで出す
         //   estRaw：減る分だけを引いた月末の気力、actDrain：営業で減る分
         function renderEnergyAssist(estRaw, actDrain) {
@@ -11869,9 +11903,12 @@
                 line.className = 'hidden';
                 line.innerHTML = '';
                 marks.forEach(m => m.classList.add('hidden'));
+                renderRouteSafeLine(null);
                 return;
             }
             const g = calcEnergyGuide();
+            const safeRoutes = calcSafeRouteCount(g);
+            renderRouteSafeLine(safeRoutes);
             const base = state.baseEnergy;
             const pos = base > 0 ? clamp((g.target / base) * 100, 0, 100) : 0;
             marks.forEach(m => { m.style.left = `${pos}%`; m.classList.remove('hidden'); });
@@ -11899,7 +11936,7 @@
             hint.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="font-extrabold ${headCls}">${icon} ${head}</span><span class="shrink-0 flex items-center gap-1 text-[11px] font-bold text-slate-400"><span class="inline-block w-[3px] h-3 rounded-sm bg-amber-300"></span>月末の目安</span></div>`;
             // スマホのメイン画面にも1行で
             line.className = `w-full flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border text-[11px] leading-tight font-bold ${toneCls}`;
-            line.innerHTML = `<span class="font-extrabold ${headCls} truncate">${icon} ${head}</span><i class="ph-bold ph-caret-right opacity-70"></i>`;
+            line.innerHTML = `<span class="font-extrabold ${headCls} truncate">${icon} ${head}</span><span class="shrink-0 flex items-center gap-1"><span class="font-num ${state.routes.length > safeRoutes ? 'text-rose-300' : ''}">紹介${state.routes.length}件（目安${safeRoutes}件まで）</span><i class="ph-bold ph-caret-right opacity-70"></i></span>`;
         }
 
         // 表示テーマ。'auto'（端末の設定に合わせる・初期値）／'light'／'dark'。手動で選んだ時だけこの端末に保存
