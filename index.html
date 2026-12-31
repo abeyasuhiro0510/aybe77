@@ -293,9 +293,20 @@
         .animate-suspense {
             animation: pulseGlow 0.9s ease-in-out infinite;
         }
+        /* 指で遊ぶ画面：長押しや指のずれで文字が選ばれない・2度押しで拡大しない（2本指の拡大は残す） */
+        @media (max-width: 1023.98px), (pointer: coarse) {
+            body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+            input, textarea, select { -webkit-user-select: text; user-select: text; }
+            html, body, button, a, label, summary, input, select { touch-action: manipulation; }
+        }
+        /* iPhone は、16px 未満の入力欄を押すと画面が勝手に拡大する */
+        @media (pointer: coarse) { #numPhone, #numEmail, #numDoor { font-size: 16px; } }
         /* スマホ（lg未満）：メインは最新月の月次レポートだけ。作戦設定・紹介ルート・ログは下から出るシートで開く */
         @media (max-width: 1023.98px) {
-            body { padding-bottom: calc(var(--m-dock-h, 250px) + 64px); }
+            /* ページ自体は動かさない（iPhone で画面ごと上下に動く・引っぱって再読み込みになるのを防ぐ）。スクロールは #appScroll の中だけ */
+            html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+            body { position: fixed; inset: 0; min-height: 0; overflow: hidden; overscroll-behavior: none; }
+            #appScroll { height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding-top: 0; padding-bottom: calc(var(--m-dock-h, 250px) + 24px); }   /* 24px：最後の行が、右下の名札カードにちょうど隠れない分 */
             #toastContainer { bottom: calc(var(--m-dock-h, 250px) + 72px) !important; }
             /* シートを開いているときは、見出し（閉じるボタン）にかからないよう画面のいちばん下に出す */
             body.sheet-open #toastContainer { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px) !important; }
@@ -305,7 +316,8 @@
             #btnLogReviewsOnly, #logPanel .sheet-close { display: none; }
             #planPanel, #routesPanel, #chartPanel { display: none; }
             #mEnergyDrainRow:has(#mTxtEnergyDrain:empty) { visibility: hidden; }
-            body.sheet-open { overflow: hidden; }
+            body.sheet-open #appScroll { overflow: hidden; }
+            #mobileTopBar { margin-top: 0 !important; }   /* 上の余白があると、その分だけ下がった位置に固定されるため */
             body.sheet-open #mSheetBackdrop { display: block; }
             body.sheet-plan #planPanel, body:is(.sheet-routes, .sheet-pipeline) #routesPanel {
                 display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
@@ -923,7 +935,8 @@
     <!-- トースト通知コンテナ -->
     <div id="toastContainer" class="fixed left-4 right-4 sm:left-auto z-50 flex flex-col items-stretch sm:items-end gap-2 sm:max-w-sm pointer-events-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem)"></div>
 
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-5 py-3 sm:py-5 space-y-4">
+    <!-- 画面全体の入れ物。スマホ（lg未満）ではページを固定し、この中だけがスクロールする -->
+    <div id="appScroll" class="max-w-[1440px] mx-auto px-4 sm:px-5 py-3 sm:py-5 space-y-4">
 
         <!-- PCの上段（lg以上）：左に役職・キャリア・月間目標・氏名、右上に三本線メニュー（設定や画面の切り替えはここにまとめる） -->
         <header id="pcTopBar" class="hidden lg:flex items-center justify-between gap-3 px-1">
@@ -1487,7 +1500,7 @@
             </div>
         </div>
         <!-- バージョン（軽微な変更は+0.01、大きな変更は+0.1） -->
-        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.33</span>
+        <span id="txtAppVersion" class="fixed right-3 font-num text-[11px] font-bold text-slate-500 pointer-events-none select-none" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 8px)">ver 2.34</span>
     </div>
 
     <div id="modalStart" class="fixed inset-0 z-50 hidden justify-center overflow-y-auto overscroll-contain bg-slate-950/85 backdrop-blur-sm p-4">
@@ -8793,7 +8806,7 @@
                 leaving.forEach(el => el.classList.remove('log-wipe-out'));
                 if (monthSwitch !== sw) return;
                 monthSwitch = null;
-                if (mobile && !document.body.classList.contains('sheet-open')) window.scrollTo(0, 0);
+                if (mobile && !document.body.classList.contains('sheet-open')) getPageScroller().scrollTo(0, 0);
                 proceedAfterMonth(true);
                 updatePlanPreviewUI();
             }, MONTH_SWITCH_OUT_MS);
@@ -10929,6 +10942,40 @@
             return card;
         }
 
+        // ページを送る相手：スマホは #appScroll の中、PCはページ全体
+        function getPageScroller() {
+            return isMobileLayout() ? document.getElementById('appScroll') : window;
+        }
+
+        // スクロールできる場所以外を指でなぞっても、画面が動かないようにする（iPhone は CSS だけでは止まらないことがある）
+        const TOUCH_DRAG_PX = 8;   // これより小さい指のずれは、タップとして扱う
+        function canScrollFrom(target) {
+            for (let el = target; el && el !== document.body; el = el.parentElement) {
+                if (el.id === 'mobileTopBar') return false;   // 上部の数字ボードをなぞっても動かさない
+                const cs = getComputedStyle(el);
+                if (/auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) return true;
+                if (/auto|scroll/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) return true;
+                if (cs.position === 'fixed') return false;    // 操作パネルなど：後ろのレポートまで動かさない
+            }
+            return false;
+        }
+        function setupTouchGuard() {
+            let start = null;
+            document.addEventListener('touchstart', e => {
+                const t = e.touches[0];
+                const el = e.target instanceof Element ? e.target : null;
+                const free = e.touches.length !== 1 || !isMobileLayout() || !el || el.closest('input, select, textarea') || canScrollFrom(el);
+                start = free ? null : { x: t.clientX, y: t.clientY };
+            }, { passive: true });
+            document.addEventListener('touchmove', e => {
+                if (!start || e.touches.length !== 1 || !e.cancelable) return;
+                const t = e.touches[0];
+                if (Math.hypot(t.clientX - start.x, t.clientY - start.y) >= TOUCH_DRAG_PX) e.preventDefault();
+            }, { passive: false });
+            // キーボードを閉じたあと、ずれたままになった画面を元に戻す
+            document.addEventListener('focusout', () => { if (isMobileLayout()) setTimeout(() => window.scrollTo(0, 0), 50); });
+        }
+
         // スマホのメイン画面（シートを開いていないとき）で、上部の気力メーターと下の操作パネルにはさまれた、見えている範囲
         function getMobileMainView() {
             if (!window.matchMedia('(max-width: 1023.98px)').matches || document.body.classList.contains('sheet-open')) return null;
@@ -10946,7 +10993,7 @@
             const r = el.getBoundingClientRect();
             let delta = r.bottom - view.bottom;
             if (keepTop) delta = Math.min(delta, keepTop.getBoundingClientRect().top - view.top);
-            if (delta > 1) window.scrollBy({ top: delta, behavior: 'smooth' });
+            if (delta > 1) getPageScroller().scrollBy({ top: delta, behavior: 'smooth' });
         }
         // スマホのメイン画面は古い順に並べるので、新しいカード（下に足される）が隠れていたら、上端が見えるところまで送る
         function revealNewLogCard(card) {
@@ -12511,7 +12558,7 @@
             rerollStartEnergy();
             // 続きのセーブがあるのに「はじめから」を選んだときは、開始すると消えることを知らせる
             document.getElementById('txtStartSaveWarn').classList.toggle('hidden', !(hasLiveGame() || loadAutoSave()));
-            window.scrollTo(0, 0);
+            getPageScroller().scrollTo(0, 0);
             openModal('modalStart');
         }
 
@@ -12587,7 +12634,7 @@
                         ? `<button type="button" data-install-act="external" class="${bigBtn}"><i class="ph-bold ph-arrow-square-out"></i>ブラウザで開く</button>`
                         : `<p class="text-xs text-slate-400 leading-relaxed">画面のメニューから「ブラウザで開く」を選ぶか、URLをコピーして${browser}に貼り付けます。</p>
                            <button type="button" data-install-act="copy" class="${bigBtn}"><i class="ph-bold ph-copy"></i>URLをコピー</button>`)
-                    + `<p class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 break-all select-all">${escapeHtml(url)}</p>`;
+                    + `<p class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 break-all select-all" style="-webkit-touch-callout: default">${escapeHtml(url)}</p>`;
             } else if (env.ios) {
                 html = stepList([
                     [`共有ボタン${mark('ph-export')}をタップ`, '画面の下か、アドレス欄の横にあります。見当たらないときは「…」の中です。'],
@@ -12634,7 +12681,7 @@
         function openTitleScreen() {
             ['modalStart', 'modalEnding', 'modalAssessment', 'modalBossInterview'].forEach(closeModal);
             renderTitleScreen();
-            window.scrollTo(0, 0);
+            getPageScroller().scrollTo(0, 0);
             openModal('modalTitle');
         }
         // プレイ中のメニュー（PCは上部のボタン）から：保存してからタイトルへ（月の演出中は戻れない）
@@ -13794,7 +13841,7 @@
             layer.classList.add('tut-no-anim');
             layer.classList.remove('hidden');
             window.addEventListener('keydown', onTutorialKeydown, true);
-            window.addEventListener('scroll', scheduleTutorialPosition, { passive: true });
+            window.addEventListener('scroll', scheduleTutorialPosition, { passive: true, capture: true });   // capture：#appScroll の中のスクロールも受け取る
             window.addEventListener('resize', scheduleTutorialPosition);
             showTutorialStep(0);
             requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.remove('tut-no-anim')));
@@ -13806,11 +13853,11 @@
             storageSet(TUTORIAL_SEEN_KEY, '1');
             document.getElementById('tutorialLayer').classList.add('hidden');
             window.removeEventListener('keydown', onTutorialKeydown, true);
-            window.removeEventListener('scroll', scheduleTutorialPosition);
+            window.removeEventListener('scroll', scheduleTutorialPosition, true);
             window.removeEventListener('resize', scheduleTutorialPosition);
             if (tutorialReturnToStart) {
                 tutorialReturnToStart = false;
-                window.scrollTo(0, 0);
+                getPageScroller().scrollTo(0, 0);
                 openModal('modalStart');
                 return;
             }
@@ -13863,7 +13910,7 @@
             if (combined + 24 <= avail) desiredTop = topInset + (avail - combined) / 2;            // ヘッダーの下に枠とカードが並ぶ
             else if (combined + 24 <= vh) desiredTop = Math.max(topInset + 12, vh - 12 - r.height); // 枠を画面の下に寄せ、カードはその上（スマホはヘッダーに重ねる）
             else desiredTop = topInset + 12;
-            window.scrollBy(0, r.top - desiredTop);
+            getPageScroller().scrollBy(0, r.top - desiredTop);
         }
 
         function scheduleTutorialPosition() {
@@ -14129,6 +14176,7 @@
             syncDockHeight();
             if (typeof ResizeObserver === 'function') new ResizeObserver(syncDockHeight).observe(document.getElementById('mDock'));
             window.addEventListener('resize', syncDockHeight);
+            setupTouchGuard();
         }
 
         // 三本線メニュー：ボタンで開閉し、外を押す・Esc で閉じる。開閉する関数を返す
